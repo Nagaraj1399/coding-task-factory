@@ -1,0 +1,15 @@
+{
+  "id": "chatcmpl-badjson-003",
+  "object": "chat.completion",
+  "model": "openai/gpt-oss-120b",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Here is the task you asked for: not valid json at all {broken"
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}

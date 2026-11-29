@@ -1,0 +1,6 @@
+{
+  "name": "Coding Task Factory",
+  "description": "Harbor-format coding benchmark task factory with self-healing reference generation, enforced variation, and adapter architecture.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

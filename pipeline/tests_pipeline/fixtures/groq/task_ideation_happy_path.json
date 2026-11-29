@@ -1,0 +1,15 @@
+{
+  "id": "chatcmpl-happy-001",
+  "object": "chat.completion",
+  "model": "openai/gpt-oss-120b",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"feature_id\": \"feat_low_stock_report\", \"title\": \"Low-Stock Threshold Filter\", \"varies_axis\": \"threshold-filtering\", \"requirements\": [\"Add InventoryStore.low_stock_items(threshold)\", \"Reject negative threshold with StoreError\"], \"acceptance_criteria\": [\"Includes items where quantity <= threshold\", \"Sorts by quantity ascending then SKU\"], \"feature_test_ideas\": [\"Boundary test quantity == threshold\", \"Negative threshold raises StoreError\"], \"regression_risk_notes\": \"Preserve adjust_quantity negative stock validation.\"}"
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}

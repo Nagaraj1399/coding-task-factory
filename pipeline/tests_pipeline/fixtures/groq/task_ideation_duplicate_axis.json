@@ -1,0 +1,15 @@
+{
+  "id": "chatcmpl-dup-002",
+  "object": "chat.completion",
+  "model": "openai/gpt-oss-120b",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"feature_id\": \"feat_dup_axis\", \"title\": \"Duplicate Axis Feature\", \"varies_axis\": \"Filter by Quantity\", \"requirements\": [\"Filter items\"], \"acceptance_criteria\": [\"Works\"], \"feature_test_ideas\": [\"Test filter\"], \"regression_risk_notes\": \"None\"}"
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}
