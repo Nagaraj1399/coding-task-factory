@@ -548,6 +548,9 @@ def call_chat(
             except Exception:
                 err_body = str(exc.reason)
             last_error = f"HTTP {exc.code}: {err_body}"
+            # Do not retry deterministic 4xx client/auth errors (except 429 rate-limit)
+            if 400 <= exc.code < 500 and exc.code != 429:
+                raise GroqError(f"Groq client error ({last_error})") from exc
         except (urllib.error.URLError, json.JSONDecodeError, KeyError, IndexError, TimeoutError) as exc:
             last_error = f"{type(exc).__name__}: {exc}"
 
