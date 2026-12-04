@@ -1,0 +1,317 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Repository — Coding Task Factory</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#F4C21B',
+        'on-primary': '#16233A',
+        'primary-container': '#FFF1BF',
+        'on-primary-container': '#4A3A00',
+        'secondary': '#16233A',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#DCE1EA',
+        'on-secondary-container': '#16233A',
+        'tertiary': '#2C4A7A',
+        'on-tertiary': '#FFFFFF',
+        'background': '#ECEDE9',
+        'on-background': '#16233A',
+        'surface': '#ECEDE9',
+        'surface-dim': '#E1E2DD',
+        'surface-bright': '#F5F5F2',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F7F7F5',
+        'surface-container': '#F1F2EF',
+        'surface-container-high': '#E6E7E3',
+        'surface-container-highest': '#DDDFDA',
+        'on-surface': '#16233A',
+        'on-surface-variant': '#556070',
+        'inverse-surface': '#16233A',
+        'inverse-on-surface': '#E8ECF2',
+        'inverse-primary': '#F4C21B',
+        'outline': '#8A93A0',
+        'outline-variant': '#D3D6D1',
+        'success': '#1E7F4F',
+        'on-success': '#FFFFFF',
+        'success-container': '#DDF0E5',
+        'on-success-container': '#0F4A2D',
+        'error': '#C4352B',
+        'on-error': '#FFFFFF',
+        'error-container': '#F8DEDB',
+        'on-error-container': '#7A1C15',
+        'warning': '#9A6A00',
+        'warning-container': '#FFF1BF',
+        'code-surface': '#16233A',
+        'on-code-surface': '#E8ECF2',
+      },
+      borderRadius: {
+        'none': 0,
+        'sm': '3px',
+        'DEFAULT': '4px',
+        'md': '6px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'unit': '4px',
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'gutter': '24px',
+        'margin-mobile': '16px',
+        'margin-desktop': '32px',
+      },
+      fontFamily: {
+        'display': ['"Archivo"', 'sans-serif'],
+        'headline': ['"Archivo"', 'sans-serif'],
+        'title': ['"Archivo"', 'sans-serif'],
+        'body': ['"Archivo"', 'sans-serif'],
+        'label': ['"Archivo"', 'sans-serif'],
+        'reward': ['"Archivo"', 'sans-serif'],
+        'code': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0', fontWeight: '700' }],
+        'title-sm': ['16px', { lineHeight: '22px', letterSpacing: '0', fontWeight: '600' }],
+        'body-base': ['15px', { lineHeight: '23px', letterSpacing: '0', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0', fontWeight: '400' }],
+        'station-label': ['13px', { lineHeight: '16px', letterSpacing: '0.01em', fontWeight: '600' }],
+        'reward-xl': ['32px', { lineHeight: '36px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'code': ['13px', { lineHeight: '20px', letterSpacing: '0', fontWeight: '400' }],
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400;100..125,600;100..125,700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style>
+    @keyframes gradientShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    .animate-gradient-flow {
+      background-size: 200% 200%;
+      animation: gradientShift 6s ease infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-gradient-flow { animation: none; }
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Fixed Left Sidebar (248px, Ink) -->
+    <aside class="w-[248px] shrink-0 bg-inverse-surface text-inverse-on-surface min-h-[1024px] flex flex-col justify-between p-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-xl">
+        <div class="pb-md border-b border-outline/20">
+          <span class="font-headline text-title-sm text-inverse-on-surface font-bold block" style="font-stretch: 112%;">Coding Task Factory</span>
+        </div>
+
+        <nav aria-label="Primary navigation" class="flex flex-col gap-xs">
+          <a href="../run-a-batch/RunABatch.html" class="px-3 py-2 rounded text-inverse-on-surface/80 hover:text-inverse-on-surface hover:bg-tertiary/40 font-label text-body-sm font-semibold flex items-center gap-sm transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">precision_manufacturing</span>
+            <span>Run a batch</span>
+          </a>
+          <a href="../task-packages/TaskPackages.html" class="px-3 py-2 rounded text-inverse-on-surface/80 hover:text-inverse-on-surface hover:bg-tertiary/40 font-label text-body-sm font-semibold flex items-center gap-sm transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">inventory_2</span>
+            <span>Task packages</span>
+          </a>
+          <a href="../repository/Repository.html" aria-current="page" class="px-3 py-2 rounded bg-gradient-to-r from-tertiary via-secondary to-tertiary animate-gradient-flow text-on-tertiary font-label text-body-sm font-semibold flex items-center gap-sm">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_data</span>
+            <span>Repository</span>
+          </a>
+          <a href="../pipeline-tests/PipelineTests.html" class="px-3 py-2 rounded text-inverse-on-surface/80 hover:text-inverse-on-surface hover:bg-tertiary/40 font-label text-body-sm font-semibold flex items-center gap-sm transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">fact_check</span>
+            <span>Pipeline tests</span>
+          </a>
+          <a href="../source-code/SourceCode.html" class="px-3 py-2 rounded text-inverse-on-surface/80 hover:text-inverse-on-surface hover:bg-tertiary/40 font-label text-body-sm font-semibold flex items-center gap-sm transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">code</span>
+            <span>Source code</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="pt-md border-t border-outline/30 flex flex-col gap-xs text-body-sm text-inverse-on-surface/80">
+        <div class="flex items-center justify-between gap-sm">
+          <span>Last batch</span>
+          <span class="text-inverse-on-surface font-semibold tabular-nums">5 of 5 verified</span>
+        </div>
+        <div class="flex items-center justify-between gap-sm">
+          <span>Repository</span>
+          <span class="font-code text-code text-inverse-on-surface">pallets/click</span>
+        </div>
+        <div class="flex items-center justify-between gap-sm">
+          <span>Harbor</span>
+          <span class="text-inverse-on-surface tabular-nums">0.25</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Work Area -->
+    <main class="flex-1 min-w-0 bg-background">
+      <div class="max-w-[1280px] p-xl flex flex-col gap-xl">
+        <!-- Top Bar -->
+        <header class="flex items-center justify-between gap-md">
+          <h1 class="font-headline text-headline-md text-on-background" style="font-stretch: 112%;">Repository</h1>
+        </header>
+
+        <!-- Repository Header Sheet -->
+        <section data-component-id="card-sheet" data-component-type="card" data-component-variant="outlined" class="bg-surface-container-lowest border border-outline-variant/80 rounded-md p-lg flex flex-col gap-lg">
+          <div class="flex flex-col gap-xs">
+            <h2 class="font-display text-display-lg text-on-surface" style="font-stretch: 125%;">pallets/click</h2>
+            <p class="text-body-base text-on-surface-variant">Python toolkit for command-line interfaces, BSD-3-Clause</p>
+          </div>
+          <div class="w-full h-1 rounded-full bg-gradient-to-r from-tertiary via-secondary to-tertiary animate-gradient-flow" aria-hidden="true"></div>
+
+          <dl class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-lg pt-md border-t border-outline-variant text-body-sm">
+            <div class="flex flex-col gap-xs">
+              <dt class="text-on-surface-variant">Commit</dt>
+              <dd class="font-code text-code text-on-surface break-all">cf19179e8e2fd54c601378cec9e0d21bb12b6fb1</dd>
+            </div>
+            <div class="flex flex-col gap-xs">
+              <dt class="text-on-surface-variant">Release</dt>
+              <dd class="text-on-surface font-semibold tabular-nums">8.5.1</dd>
+            </div>
+            <div class="flex flex-col gap-xs">
+              <dt class="text-on-surface-variant">Tests at this commit</dt>
+              <dd class="text-on-surface font-semibold tabular-nums">2,434 passed, 24 skipped</dd>
+            </div>
+            <div class="flex flex-col gap-xs">
+              <dt class="text-on-surface-variant">Package</dt>
+              <dd class="font-code text-code text-on-surface">src/click</dd>
+            </div>
+          </dl>
+        </section>
+
+        <!-- Adapter Registry Sheet -->
+        <section data-component-id="card-sheet" data-component-type="card" data-component-variant="outlined" class="bg-surface-container-lowest border border-outline-variant rounded-md p-lg flex flex-col gap-md">
+          <header class="flex items-center justify-between gap-md">
+            <h3 class="font-title text-title-sm text-on-surface">Adapter registry</h3>
+            <span class="text-body-sm text-on-surface-variant tabular-nums">4 adapters</span>
+          </header>
+
+          <div class="divide-y divide-outline-variant border-y border-outline-variant text-body-sm">
+            <div class="py-sm grid grid-cols-12 items-center gap-md">
+              <span class="col-span-3 font-semibold text-on-surface">click</span>
+              <span class="col-span-6 font-code text-code text-on-surface-variant">adapters.click_adapter.ClickAdapter</span>
+              <div class="col-span-3 flex justify-end">
+                <span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-label text-body-sm font-semibold">Active</span>
+              </div>
+            </div>
+
+            <div class="py-sm grid grid-cols-12 items-center gap-md">
+              <span class="col-span-3 font-semibold text-on-surface">zod</span>
+              <span class="col-span-6 font-code text-code text-on-surface-variant">planned</span>
+              <div class="col-span-3 flex justify-end">
+                <span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-secondary-container text-on-secondary-container font-label text-body-sm font-semibold">Planned</span>
+              </div>
+            </div>
+
+            <div class="py-sm grid grid-cols-12 items-center gap-md">
+              <span class="col-span-3 font-semibold text-on-surface">jsoncpp</span>
+              <span class="col-span-6 font-code text-code text-on-surface-variant">planned</span>
+              <div class="col-span-3 flex justify-end">
+                <span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-secondary-container text-on-secondary-container font-label text-body-sm font-semibold">Planned</span>
+              </div>
+            </div>
+
+            <div class="py-sm grid grid-cols-12 items-center gap-md">
+              <span class="col-span-3 font-semibold text-on-surface">shelfkeeper_demo</span>
+              <span class="col-span-6 font-code text-code text-on-surface-variant">offline test fixture</span>
+              <div class="col-span-3 flex justify-end">
+                <span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-secondary-container text-on-secondary-container font-label text-body-sm font-semibold">Test only</span>
+              </div>
+            </div>
+          </div>
+
+          <p class="text-body-sm text-on-surface-variant">Adapters let the same factory read a different repository without changing the pipeline.</p>
+        </section>
+
+        <!-- Two-Column Lower Area -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-lg items-start">
+          <!-- Left: Already in click -->
+          <section data-component-id="card-sheet" data-component-type="card" data-component-variant="outlined" class="bg-surface-container-lowest border border-outline-variant rounded-md p-lg flex flex-col gap-md">
+            <header class="flex items-center justify-between gap-md">
+              <h3 class="font-title text-title-sm text-on-surface">Already in click (16)</h3>
+              <span class="text-body-sm text-on-surface-variant">Exclusion list</span>
+            </header>
+
+            <ul class="divide-y divide-outline-variant border-t border-outline-variant text-body-sm text-on-surface">
+              <li class="py-xs">Command and group decorators</li>
+              <li class="py-xs">Shell completion</li>
+              <li class="py-xs">Progress bars</li>
+              <li class="py-xs">CliRunner testing</li>
+              <li class="py-xs">Option prompts and confirmation</li>
+              <li class="py-xs">Environment variable mapping</li>
+              <li class="py-xs">Parameter type coercion</li>
+              <li class="py-xs">Help text formatting</li>
+              <li class="py-xs">Colorized terminal output</li>
+              <li class="py-xs">File and Path validation</li>
+              <li class="py-xs">Context object passing</li>
+              <li class="py-xs">Callback chaining</li>
+              <li class="py-xs">Version option flag</li>
+              <li class="py-xs">Eager and hidden options</li>
+              <li class="py-xs">Custom error exit codes</li>
+              <li class="py-xs">Pager and editor launch</li>
+            </ul>
+          </section>
+
+          <!-- Right: Module explorer -->
+          <section data-component-id="card-sheet" data-component-type="card" data-component-variant="outlined" class="bg-surface-container-lowest border border-outline-variant rounded-md p-lg flex flex-col gap-md">
+            <header class="flex flex-col gap-sm">
+              <h3 class="font-title text-title-sm text-on-surface">Module explorer</h3>
+              <div role="tablist" aria-label="Click source modules" class="inline-flex flex-wrap items-center bg-surface-container-low border border-outline-variant rounded p-1 gap-xs">
+                <button role="tab" aria-selected="true" class="px-3 py-1 rounded-sm bg-secondary text-on-secondary font-code text-code font-semibold">core.py</button>
+                <button role="tab" aria-selected="false" class="px-3 py-1 rounded-sm text-on-surface-variant hover:text-on-surface font-code text-code">decorators.py</button>
+                <button role="tab" aria-selected="false" class="px-3 py-1 rounded-sm text-on-surface-variant hover:text-on-surface font-code text-code">types.py</button>
+                <button role="tab" aria-selected="false" class="px-3 py-1 rounded-sm text-on-surface-variant hover:text-on-surface font-code text-code">formatting.py</button>
+                <button role="tab" aria-selected="false" class="px-3 py-1 rounded-sm text-on-surface-variant hover:text-on-surface font-code text-code">termui.py</button>
+              </div>
+            </header>
+
+            <div class="flex flex-wrap items-center justify-between gap-sm text-body-sm text-on-surface-variant">
+              <span>Classes: Context, Command, Group, Option, Argument …</span>
+              <span class="tabular-nums font-semibold text-on-surface">Lines: 3,825</span>
+            </div>
+
+            <div class="bg-code-surface text-on-code-surface rounded-sm p-lg font-code text-code overflow-x-auto">
+<pre class="leading-relaxed">import collections.abc as cabc
+import enum
+import errno
+import inspect
+import os
+import sys
+import typing as t
+from functools import update_wrapper
+
+from . import types
+from .exceptions import Abort
+from .exceptions import BadParameter
+from .exceptions import ClickException
+from .exceptions import Exit
+from .exceptions import MissingParameter
+from .exceptions import UsageError</pre>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>
+

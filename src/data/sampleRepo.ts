@@ -49,7 +49,7 @@ export const CLICK_REPO_SUMMARY: RepoSummary = {
       path: 'src/click/core.py',
       classes: ['Context', 'Command', 'Group', 'Parameter', 'Option', 'Argument', 'ParameterSource'],
       functions: ['augment_usage_errors', 'iter_params_for_processing', 'batch'],
-      lines: 2980,
+      lines: 3825,
       content: `# src/click/core.py (pallets/click @ cf19179e8e2fd54c601378cec9e0d21bb12b6fb1)
 # Core command, group, context, parameter, option, and argument abstractions.
 
@@ -81,7 +81,7 @@ class Option(Parameter):
       path: 'src/click/decorators.py',
       classes: [],
       functions: ['command', 'group', 'option', 'argument', 'pass_context', 'pass_obj', 'version_option', 'help_option'],
-      lines: 560,
+      lines: 625,
       content: `# src/click/decorators.py (pallets/click @ cf19179e8e2fd54c601378cec9e0d21bb12b6fb1)
 # Public decorator factories attaching Command, Group, Option, and Argument metadata.
 
@@ -97,7 +97,7 @@ def pass_obj(f): ...
       path: 'src/click/types.py',
       classes: ['ParamType', 'CompositeParamType', 'Choice', 'DateTime', 'IntRange', 'FloatRange', 'Path', 'File', 'Tuple'],
       functions: ['convert_type'],
-      lines: 1120,
+      lines: 1437,
       content: `# src/click/types.py (pallets/click @ cf19179e8e2fd54c601378cec9e0d21bb12b6fb1)
 # Parameter conversion types and validation hooks.
 
@@ -112,7 +112,7 @@ class ParamType:
       path: 'src/click/formatting.py',
       classes: ['HelpFormatter'],
       functions: ['measure_table', 'iter_rows', 'wrap_text', 'join_options'],
-      lines: 345,
+      lines: 320,
       content: `# src/click/formatting.py (pallets/click @ cf19179e8e2fd54c601378cec9e0d21bb12b6fb1)
 # Deterministic terminal help layout and definition list formatting.
 
@@ -127,7 +127,7 @@ class HelpFormatter:
       path: 'src/click/testing.py',
       classes: ['Result', 'CliRunner'],
       functions: [],
-      lines: 520,
+      lines: 796,
       content: `# src/click/testing.py (pallets/click @ cf19179e8e2fd54c601378cec9e0d21bb12b6fb1)
 # Offline in-process CLI invocation harness for pytest suites.
 
