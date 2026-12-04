@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import tempfile
@@ -24,6 +24,8 @@ class ReferenceAttempt:
     attempts_used: int
     verified: bool
     last_failure_output: str | None
+    pass_to_pass: list[str] = field(default_factory=list)
+    fail_to_pass: list[str] = field(default_factory=list)
 
 
 def _build_prompt(
@@ -67,7 +69,7 @@ def _call_llm_for_reference(prompt: str, model: str = "openai/gpt-oss-120b") -> 
                 "role": "system",
                 "content": (
                     "You are a senior Python engineer synthesizing complete reference implementations "
-                    "and offline pytest feature tests for Harbor 0.25.x coding benchmark tasks. Output strict JSON only."
+                    "and offline pytest feature tests for Harbor 0.25 coding benchmark tasks. Output strict JSON only."
                 ),
             },
             {"role": "user", "content": prompt},
@@ -90,6 +92,8 @@ def generate_reference(
     previous_failure: str | None = None
     last_files: dict[str, str] = {}
     last_test_code = ""
+    last_pass_to_pass: list[str] = []
+    last_fail_to_pass: list[str] = []
 
     commit_sha = getattr(repo_summary, "commit_sha", DEFAULT_BASE_COMMIT)
     repo_root = getattr(repo_summary, "repo_root", ".")
@@ -121,14 +125,20 @@ def generate_reference(
             )
             report = validator.validate_task(Path(task_dir))
 
+        last_pass_to_pass = list(report.get("pass_to_pass", []))
+        last_fail_to_pass = list(report.get("fail_to_pass", []))
+
         verdict = report.get("verdict", {})
-        if verdict.get("task_is_solvable"):
+        is_verified = bool(verdict.get("verified", verdict.get("task_is_solvable")))
+        if is_verified:
             return ReferenceAttempt(
                 files=last_files,
                 feature_test_code=last_test_code,
                 attempts_used=attempt,
                 verified=True,
                 last_failure_output=None,
+                pass_to_pass=last_pass_to_pass,
+                fail_to_pass=last_fail_to_pass,
             )
 
         oracle_output = report.get("oracle_trial", {}).get("full_output", "")
@@ -141,4 +151,6 @@ def generate_reference(
         attempts_used=max_attempts,
         verified=False,
         last_failure_output=previous_failure,
+        pass_to_pass=last_pass_to_pass,
+        fail_to_pass=last_fail_to_pass,
     )

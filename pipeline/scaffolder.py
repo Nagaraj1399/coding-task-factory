@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import difflib
 import json
 from pathlib import Path
@@ -17,8 +16,10 @@ from ictf_config import (
     validate_base_commit,
 )
 
+PINNED_PYTEST_VERSION = "9.2.0"
+
 COMPUTE_REWARD_SCRIPT = '''#!/usr/bin/env python3
-"""Compute Harbor 0.25.x binary reward from pytest JUnit XML results (offline, stdlib-only)."""
+"""Compute Harbor 0.25 partial float reward from pytest JUnit XML results (offline, stdlib-only)."""
 from __future__ import annotations
 
 import json
@@ -35,7 +36,11 @@ def _load_node_ids(path: Path) -> list[str]:
 
 
 def _parse_junit(xml_path: Path) -> tuple[set[str], set[str]]:
-    """Return (passed_test_names, failed_test_names) from a pytest JUnit XML report."""
+    """Return (passed_keys, failed_keys) using exact '<classname>::<name>' keys.
+
+    Skipped and xfailed test cases (<skipped>) are neutral: neither pass nor fail.
+    Only <failure> and <error> elements count as failures.
+    """
     passed: set[str] = set()
     failed: set[str] = set()
     if not xml_path.is_file():
@@ -46,30 +51,16 @@ def _parse_junit(xml_path: Path) -> tuple[set[str], set[str]]:
     for tc in root.iter("testcase"):
         name = tc.attrib.get("name", "")
         classname = tc.attrib.get("classname", "")
-        short_name = name.split("[")[0]
-        full_keys = {name, short_name}
-        if classname:
-            file_part = classname.replace(".", "/") + ".py"
-            full_keys.add(f"{file_part}::{name}")
-            full_keys.add(f"{file_part}::{short_name}")
+        key = f"{classname}::{name}" if classname else name
 
-        has_failure = (
-            tc.find("failure") is not None
-            or tc.find("error") is not None
-            or tc.find("skipped") is not None
-        )
-        if has_failure:
-            failed.update(full_keys)
+        if tc.find("failure") is not None or tc.find("error") is not None:
+            failed.add(key)
+        elif tc.find("skipped") is not None:
+            # Skipped and xfailed tests are neutral (neither pass nor fail).
+            continue
         else:
-            passed.update(full_keys)
+            passed.add(key)
     return passed, failed
-
-
-def _node_passed(node_id: str, passed: set[str], failed: set[str]) -> bool:
-    test_func = node_id.split("::")[-1]
-    if node_id in failed or test_func in failed:
-        return False
-    return node_id in passed or test_func in passed
 
 
 def compute_reward(
@@ -77,16 +68,19 @@ def compute_reward(
     fail_to_pass_json: Path,
     pass_to_pass_json: Path,
     reward_path: Path,
-) -> int:
+) -> float:
     passed, failed = _parse_junit(junit_xml)
     f2p = _load_node_ids(fail_to_pass_json)
     p2p = _load_node_ids(pass_to_pass_json)
 
-    all_f2p_ok = bool(f2p) and all(_node_passed(nid, passed, failed) for nid in f2p)
-    all_p2p_ok = all(_node_passed(nid, passed, failed) for nid in p2p)
-    no_other_failures = len(failed) == 0
+    if any(nid in failed for nid in p2p):
+        reward = 0.0
+    elif not f2p:
+        reward = 0.0
+    else:
+        f2p_passed = sum(1 for nid in f2p if nid in passed)
+        reward = float(f2p_passed) / float(len(f2p))
 
-    reward = 1 if (all_f2p_ok and all_p2p_ok and no_other_failures) else 0
     reward_path.parent.mkdir(parents=True, exist_ok=True)
     reward_path.write_text(f"{reward}\\n", encoding="utf-8")
     return reward
@@ -99,8 +93,9 @@ def main(argv: list[str] | None = None) -> int:
     p2p_path = Path(args[2]) if len(args) > 2 else Path("/tests/pass_to_pass.json")
     reward_path = Path(args[3]) if len(args) > 3 else Path("/logs/verifier/reward.txt")
 
-    reward = compute_reward(junit_xml, f2p_path, p2p_path, reward_path)
-    return 0 if reward == 1 else 1
+    compute_reward(junit_xml, f2p_path, p2p_path, reward_path)
+    # Always exit 0 after writing the reward file; Harbor reads reward.txt, not exit code.
+    return 0
 
 
 if __name__ == "__main__":
@@ -109,39 +104,7 @@ if __name__ == "__main__":
 
 
 def _toml_escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-
-
-def _extract_test_node_ids(feature_test_code: str, rel_test_path: str) -> list[str]:
-    node_ids: list[str] = []
-    try:
-        tree = ast.parse(feature_test_code)
-    except SyntaxError:
-        return [rel_test_path]
-
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
-            node_ids.append(f"{rel_test_path}::{node.name}")
-        elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
-            for child in node.body:
-                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) and child.name.startswith("test_"):
-                    node_ids.append(f"{rel_test_path}::{node.name}::{child.name}")
-    return node_ids or [rel_test_path]
-
-
-def _discover_pass_to_pass(base_repo_dir: Path, test_dir: str = "tests") -> list[str]:
-    tests_root = base_repo_dir / test_dir
-    if not tests_root.is_dir():
-        return []
-    node_ids: list[str] = []
-    for test_file in sorted(tests_root.rglob("test_*.py")):
-        rel = test_file.relative_to(base_repo_dir).as_posix()
-        try:
-            content = test_file.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        node_ids.extend(_extract_test_node_ids(content, rel))
-    return node_ids
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ")
 
 
 def _git_clone_url(repo_url: str) -> str:
@@ -168,8 +131,6 @@ def _build_git_unified_diff(
     if not reference_files:
         return ""
 
-    # Primary path: use `git diff` inside an isolated temporary clone/worktree so we never
-    # mutate the user's local checkout.
     if (base_repo_dir / ".git").exists():
         with tempfile.TemporaryDirectory(prefix="ictf_patch_") as tmp:
             work_dir = Path(tmp) / "repo"
@@ -215,8 +176,6 @@ def _build_git_unified_diff(
                 if diff_proc.returncode == 0 and diff_proc.stdout.strip():
                     return diff_proc.stdout
 
-    # Fallback path: construct git-compatible unified diff using difflib when base_repo_dir
-    # is not a git repo (e.g., offline unit tests or synthetic directory).
     chunks: list[str] = []
     for rel_path, new_content in sorted(reference_files.items()):
         orig_file = base_repo_dir / rel_path
@@ -310,15 +269,22 @@ def scaffold_task(
     language: str = DEFAULT_LANGUAGE,
     test_command: str = DEFAULT_TEST_COMMAND,
     test_dir: str = "tests",
+    fail_to_pass: list[str] | None = None,
     pass_to_pass: list[str] | None = None,
     solution_patch: str | None = None,
-    verifier_timeout_sec: int = 120,
+    verifier_timeout_sec: int = 300,
     agent_timeout_sec: int = 300,
+    build_timeout_sec: int = 900,
 ) -> Path:
-    """Write a complete Harbor 0.25.x task folder with the exact required 10-file layout."""
+    """Write a complete Harbor 0.25 task folder with the exact required 10-file layout.
+
+    fail_to_pass and pass_to_pass must come from real container test runs (never AST parsing).
+    """
     feature_id = spec["feature_id"]
     validated_commit = validate_base_commit(commit_sha if commit_sha != "HEAD" else DEFAULT_BASE_COMMIT)
     resolved_repo_name = repo_name or _derive_repo_name(repo_url)
+    task_slug = feature_id.replace("_", "-")
+    one_line_description = " ".join(str(spec.get("title") or feature_id).split())
 
     task_dir = Path(out_dir) / feature_id
     if task_dir.exists():
@@ -338,10 +304,14 @@ def scaffold_task(
         encoding="utf-8",
     )
 
-    # 2. task.toml
+    # 2. task.toml (Harbor 0.25 schema_version = "1.4")
     variation_axis = str(spec.get("varies_axis", ""))
     (task_dir / "task.toml").write_text(
-        f'version = "1.0"\n\n'
+        f'schema_version = "1.4"\n\n'
+        f"[task]\n"
+        f'name = "innodata-ctf/click-{_toml_escape(task_slug)}"\n'
+        f'version = "1.0.0"\n'
+        f'description = "{_toml_escape(one_line_description)}"\n\n'
         f"[metadata]\n"
         f'repo_name = "{_toml_escape(resolved_repo_name)}"\n'
         f'repo_url = "{_toml_escape(repo_url)}"\n'
@@ -353,20 +323,22 @@ def scaffold_task(
         f'variation_axis = "{_toml_escape(variation_axis)}"\n\n'
         f"[verifier]\n"
         f"timeout_sec = {int(verifier_timeout_sec)}\n"
-        f'reward_path = "/logs/verifier/reward.txt"\n\n'
+        f'environment_mode = "shared"\n\n'
         f"[agent]\n"
-        f"timeout_sec = {int(agent_timeout_sec)}\n",
+        f"timeout_sec = {int(agent_timeout_sec)}\n\n"
+        f"[environment]\n"
+        f"build_timeout_sec = {int(build_timeout_sec)}\n",
         encoding="utf-8",
     )
 
-    # 3. environment/Dockerfile (clones repo at recorded commit; never copies a local folder)
+    # 3. environment/Dockerfile (pinned pytest==9.2.0, clones repo at recorded commit)
     clone_url = _git_clone_url(repo_url)
     (env_dir / "Dockerfile").write_text(
         "FROM python:3.12-slim\n"
         "RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*\n"
         "WORKDIR /app\n"
         f"RUN git clone {clone_url} /app && git checkout {validated_commit}\n"
-        "RUN pip install --no-cache-dir -e . pytest\n",
+        f"RUN pip install --no-cache-dir -e . pytest=={PINNED_PYTEST_VERSION}\n",
         encoding="utf-8",
     )
 
@@ -393,20 +365,15 @@ def scaffold_task(
     feature_test_filename = f"test_feature_{feature_id}.py"
     (tests_dir / feature_test_filename).write_text(feature_test_code, encoding="utf-8")
 
-    # 7. tests/fail_to_pass.json
-    rel_feature_test = f"{test_dir.strip('/')}/{feature_test_filename}"
-    fail_to_pass_ids = _extract_test_node_ids(feature_test_code, rel_feature_test)
+    # 7. tests/fail_to_pass.json (from real container validation; never AST)
+    f2p_ids = list(fail_to_pass) if fail_to_pass is not None else []
     (tests_dir / "fail_to_pass.json").write_text(
-        json.dumps(fail_to_pass_ids, indent=2) + "\n",
+        json.dumps(f2p_ids, indent=2) + "\n",
         encoding="utf-8",
     )
 
-    # 8. tests/pass_to_pass.json
-    p2p_ids = (
-        list(pass_to_pass)
-        if pass_to_pass is not None
-        else _discover_pass_to_pass(base_repo, test_dir=test_dir)
-    )
+    # 8. tests/pass_to_pass.json (from real container validation; never AST)
+    p2p_ids = list(pass_to_pass) if pass_to_pass is not None else []
     (tests_dir / "pass_to_pass.json").write_text(
         json.dumps(p2p_ids, indent=2) + "\n",
         encoding="utf-8",
@@ -417,7 +384,8 @@ def scaffold_task(
     compute_reward_path.write_text(COMPUTE_REWARD_SCRIPT, encoding="utf-8")
     compute_reward_path.chmod(0o755)
 
-    # 10. tests/test.sh (offline pytest + compute_reward.py)
+    # 10. tests/test.sh (offline pytest + partial float compute_reward.py; always exits 0 after writing reward)
+    rel_feature_test = f"{test_dir.strip('/')}/{feature_test_filename}"
     test_sh_path = tests_dir / "test.sh"
     test_sh_path.write_text(
         "#!/usr/bin/env bash\n"
@@ -425,7 +393,7 @@ def scaffold_task(
         "mkdir -p /logs/verifier\n"
         f"cp /tests/{feature_test_filename} /app/{rel_feature_test}\n"
         "set +e\n"
-        f"{test_command} -q --junitxml=/tmp/pytest-results.xml /app/{test_dir.strip('/')}\n"
+        f"{test_command} -q -p no:cacheprovider --junitxml=/tmp/pytest-results.xml /app/{test_dir.strip('/')}\n"
         "set -e\n"
         "python3 /tests/compute_reward.py /tmp/pytest-results.xml /tests/fail_to_pass.json /tests/pass_to_pass.json /logs/verifier/reward.txt\n",
         encoding="utf-8",

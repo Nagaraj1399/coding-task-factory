@@ -8,10 +8,12 @@ from ictf_config import PipelineConfig
 import reference_solver
 import scaffolder
 import task_ideator
+import validator
 
 
 def test_run_batch_retries_ideation_on_duplicate_axis(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(batch, "ensure_docker_available", lambda: None)
+    monkeypatch.setattr(validator, "run_harbor_lint", lambda task_dir: {"available": False, "passed": True})
     proposals = iter([
         {"feature_id": "f1", "varies_axis": "foo"},
         {"feature_id": "f2_dup", "varies_axis": "FOO"},
@@ -31,13 +33,19 @@ def test_run_batch_retries_ideation_on_duplicate_axis(tmp_path: Path, monkeypatc
         lambda **kwargs: (kwargs["out_dir"] / kwargs["spec"]["feature_id"]),
     )
 
-    cfg = PipelineConfig(repo_root=str(tmp_path), task_count=2, out_dir=str(tmp_path / "out"))
+    cfg = PipelineConfig(
+        repo_root=str(tmp_path),
+        adapter="shelfkeeper_demo",
+        task_count=2,
+        out_dir=str(tmp_path / "out"),
+    )
     result = batch.run_batch(cfg)
     assert [t.varies_axis for t in result.tasks] == ["foo", "bar"]
 
 
 def test_run_batch_raises_variation_exhausted_after_max_retries(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(batch, "ensure_docker_available", lambda: None)
+    monkeypatch.setattr(validator, "run_harbor_lint", lambda task_dir: {"available": False, "passed": True})
     monkeypatch.setattr(
         task_ideator,
         "propose_task",
@@ -58,6 +66,7 @@ def test_run_batch_raises_variation_exhausted_after_max_retries(tmp_path: Path, 
 
     cfg = PipelineConfig(
         repo_root=str(tmp_path),
+        adapter="shelfkeeper_demo",
         task_count=2,
         out_dir=str(tmp_path / "out"),
         max_ideation_retries=2,
@@ -68,6 +77,7 @@ def test_run_batch_raises_variation_exhausted_after_max_retries(tmp_path: Path, 
 
 def test_run_batch_axis_comparison_is_case_and_whitespace_insensitive(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(batch, "ensure_docker_available", lambda: None)
+    monkeypatch.setattr(validator, "run_harbor_lint", lambda task_dir: {"available": False, "passed": True})
     proposals = iter([
         {"feature_id": "f1", "varies_axis": "Filter by Quantity"},
         {"feature_id": "f2_dup", "varies_axis": "filter  by quantity   "},
@@ -87,13 +97,19 @@ def test_run_batch_axis_comparison_is_case_and_whitespace_insensitive(tmp_path: 
         lambda **kwargs: (kwargs["out_dir"] / kwargs["spec"]["feature_id"]),
     )
 
-    cfg = PipelineConfig(repo_root=str(tmp_path), task_count=2, out_dir=str(tmp_path / "out"))
+    cfg = PipelineConfig(
+        repo_root=str(tmp_path),
+        adapter="shelfkeeper_demo",
+        task_count=2,
+        out_dir=str(tmp_path / "out"),
+    )
     result = batch.run_batch(cfg)
     assert [t.varies_axis for t in result.tasks] == ["Filter by Quantity", "Export JSON"]
 
 
 def test_run_batch_marks_outcome_verified_false_when_solver_gives_up(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(batch, "ensure_docker_available", lambda: None)
+    monkeypatch.setattr(validator, "run_harbor_lint", lambda task_dir: {"available": False, "passed": True})
     monkeypatch.setattr(
         task_ideator,
         "propose_task",
@@ -122,7 +138,12 @@ def test_run_batch_marks_outcome_verified_false_when_solver_gives_up(tmp_path: P
     monkeypatch.setattr(scaffolder, "scaffold_task", fake_scaffold)
 
     out_dir = tmp_path / "out"
-    cfg = PipelineConfig(repo_root=str(tmp_path), task_count=1, out_dir=str(out_dir))
+    cfg = PipelineConfig(
+        repo_root=str(tmp_path),
+        adapter="shelfkeeper_demo",
+        task_count=1,
+        out_dir=str(out_dir),
+    )
     result = batch.run_batch(cfg)
 
     assert len(result.tasks) == 1
@@ -133,6 +154,7 @@ def test_run_batch_marks_outcome_verified_false_when_solver_gives_up(tmp_path: P
 
 def test_run_batch_result_task_count_matches_config(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(batch, "ensure_docker_available", lambda: None)
+    monkeypatch.setattr(validator, "run_harbor_lint", lambda task_dir: {"available": False, "passed": True})
     idx = {"n": 0}
 
     def fake_propose(summary, used):
@@ -153,7 +175,12 @@ def test_run_batch_result_task_count_matches_config(tmp_path: Path, monkeypatch)
         lambda **kwargs: (kwargs["out_dir"] / kwargs["spec"]["feature_id"]),
     )
 
-    cfg = PipelineConfig(repo_root=str(tmp_path), task_count=3, out_dir=str(tmp_path / "out"))
+    cfg = PipelineConfig(
+        repo_root=str(tmp_path),
+        adapter="shelfkeeper_demo",
+        task_count=3,
+        out_dir=str(tmp_path / "out"),
+    )
     result = batch.run_batch(cfg)
     assert len(result.tasks) == 3
     assert [t.varies_axis for t in result.tasks] == ["axis-1", "axis-2", "axis-3"]

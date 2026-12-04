@@ -35,14 +35,14 @@ export const CLICK_REPO_SUMMARY: RepoSummary = {
     'parameter source tracking (ParameterSource)',
   ],
   existing_tests: [
-    'tests/test_basic.py::test_basic_functionality',
-    'tests/test_options.py::test_prefixes',
-    'tests/test_options.py::test_multiple_option',
-    'tests/test_commands.py::test_other_command_invoke_with_defaults',
-    'tests/test_formatting.py::test_basic_functionality',
-    'tests/test_context.py::test_ensure_object',
-    'tests/test_testing.py::test_runner',
-    'tests/test_shell_completion.py::test_command',
+    'tests.test_basic::test_basic_functionality',
+    'tests.test_options::test_prefixes',
+    'tests.test_options::test_flag[True]',
+    'tests.test_commands::test_other_command_invoke_with_defaults',
+    'tests.test_formatting::test_basic_functionality',
+    'tests.test_context::test_ensure_object',
+    'tests.test_testing::test_runner',
+    'tests.test_shell_completion::test_command',
   ],
   modules: [
     {

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from ictf_config import validate_base_commit
+import subprocess
+
+from ictf_config import ConfigError, validate_base_commit
 import repo_analyzer
 from repo_analyzer import RepoSummary
 
@@ -48,19 +50,39 @@ class ClickAdapter:
     def __init__(self, base_commit: str = CLICK_BASE_COMMIT) -> None:
         self.base_commit = validate_base_commit(base_commit)
 
+    def _verify_repo_head(self, repo_root: str) -> str:
+        try:
+            proc = subprocess.run(
+                ["git", "-C", repo_root, "rev-parse", "HEAD"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+        except Exception as exc:
+            raise ConfigError(
+                f"Failed to read git HEAD in '{repo_root}': {exc}. "
+                f"Run: git -C {repo_root} checkout {self.base_commit}"
+            ) from exc
+
+        head = (proc.stdout or "").strip().lower()
+        if proc.returncode != 0 or head != self.base_commit:
+            actual = head or (proc.stderr or "").strip() or "unknown"
+            raise ConfigError(
+                f"Repository '{repo_root}' HEAD is '{actual}', expected '{self.base_commit}'. "
+                f"Run: git -C {repo_root} checkout {self.base_commit}"
+            )
+        return head
+
     def summarize(self, repo_root: str) -> RepoSummary:
+        head = self._verify_repo_head(repo_root)
         summary = repo_analyzer.analyze_repo(
             repo_root,
             package_dir=self.package_dir,
             test_dir=self.test_dir,
             repo_name=self.repo_name,
             repo_url=self.repo_url,
-            default_commit_sha=self.base_commit,
             covered_feature_areas=list(CLICK_COVERED_FEATURE_AREAS),
         )
-        # Validate commit SHA if git returned a real HEAD, otherwise pin recorded base_commit
-        try:
-            summary.commit_sha = validate_base_commit(summary.commit_sha)
-        except Exception:
-            summary.commit_sha = self.base_commit
+        summary.commit_sha = head
         return summary

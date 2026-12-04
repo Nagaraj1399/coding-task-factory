@@ -79,6 +79,8 @@ const TEST_MATRIX = [
       'test_default_adapter_is_click',
       'test_registry_resolves_click',
       'test_click_adapter_rejects_invalid_base_commit',
+      'test_click_adapter_raises_config_error_on_wrong_head',
+      'test_click_adapter_raises_config_error_when_not_a_git_repo',
       'test_click_adapter_summarize_builds_ast_tests_and_covered_areas',
       'test_registry_retains_shelfkeeper_demo_as_offline_fixture',
       'test_innodata_real_spike_is_not_registered',
@@ -101,11 +103,26 @@ const TEST_MATRIX = [
   {
     module: 'pipeline/tests_pipeline/test_scaffolder.py',
     covers: 'pipeline/scaffolder.py',
-    suite: 'Harbor 0.25.x',
+    suite: 'Harbor 0.25',
     tests: [
       'test_scaffold_task_emits_exact_harbor_025_layout',
+      'test_scaffolder_does_not_ast_parse_pass_to_pass_or_fail_to_pass',
       'test_solution_patch_applies_cleanly_with_git_apply',
-      'test_compute_reward_script_writes_binary_reward',
+      'test_compute_reward_with_skipped_and_xfailed_tests_still_returns_one',
+      'test_compute_reward_partial_score_two_of_four_returns_half_and_exits_zero',
+      'test_compute_reward_regression_failure_returns_zero_and_exits_zero',
+      'test_compute_reward_requires_exact_classname_and_name_match',
+    ],
+  },
+  {
+    module: 'pipeline/tests_pipeline/test_validator.py',
+    covers: 'pipeline/validator.py',
+    suite: 'Validator',
+    tests: [
+      'test_parse_reward_handles_floats_and_invalid_nulls',
+      'test_parse_junit_xml_uses_exact_keys_and_neutral_skips',
+      'test_compute_verdict_enforces_oracle_1_baseline_0_and_all_p2p_baseline_pass',
+      'test_run_harbor_lint_saves_evidence_and_allows_only_shared_verifier',
     ],
   },
   {

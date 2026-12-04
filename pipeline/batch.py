@@ -12,6 +12,7 @@ import reference_solver
 import scaffolder
 import task_ideator
 from task_ideator import TaskScopeError
+import validator
 
 
 class VariationExhaustedError(Exception):
@@ -79,17 +80,6 @@ def ensure_docker_available() -> None:
         )
 
 
-def _pass_to_pass_from_summary(summary) -> list[str] | None:
-    existing = getattr(summary, "existing_tests", None)
-    if not isinstance(existing, dict) or not existing:
-        return None
-    node_ids: list[str] = []
-    for rel_path, names in sorted(existing.items()):
-        for name in names:
-            node_ids.append(f"{rel_path}::{name}")
-    return node_ids
-
-
 def _scaffold_atomic(
     spec: dict,
     commit_sha: str,
@@ -99,6 +89,7 @@ def _scaffold_atomic(
     feature_test_code: str,
     config: PipelineConfig,
     repo_name: str | None = None,
+    fail_to_pass: list[str] | None = None,
     pass_to_pass: list[str] | None = None,
 ) -> Path:
     feature_id = spec["feature_id"]
@@ -118,6 +109,7 @@ def _scaffold_atomic(
             language=config.language,
             test_command=config.test_command,
             test_dir=config.test_dir,
+            fail_to_pass=fail_to_pass,
             pass_to_pass=pass_to_pass,
         )
         staged_path = Path(staged_task)
@@ -140,7 +132,6 @@ def run_batch(config: PipelineConfig) -> BatchResult:
 
     used_axes = list(getattr(summary, "used_axes", []))
     seen_normalized = {_normalize_axis(ax) for ax in used_axes}
-    pass_to_pass = _pass_to_pass_from_summary(summary)
     repo_name = getattr(summary, "repo_name", "") or None
     outcomes: list[TaskOutcome] = []
 
@@ -187,14 +178,20 @@ def run_batch(config: PipelineConfig) -> BatchResult:
             feature_test_code=ref_attempt.feature_test_code,
             config=config,
             repo_name=repo_name,
-            pass_to_pass=pass_to_pass,
+            fail_to_pass=ref_attempt.fail_to_pass,
+            pass_to_pass=ref_attempt.pass_to_pass,
+        )
+
+        lint_result = validator.run_harbor_lint(task_dir)
+        task_verified = bool(ref_attempt.verified) and (
+            not lint_result["available"] or bool(lint_result["passed"])
         )
 
         outcomes.append(
             TaskOutcome(
                 feature_id=spec["feature_id"],
                 varies_axis=spec["varies_axis"],
-                verified=ref_attempt.verified,
+                verified=task_verified,
                 attempts_used=ref_attempt.attempts_used,
                 task_dir=str(task_dir),
             )

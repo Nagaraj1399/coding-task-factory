@@ -14,11 +14,6 @@ def test_scaffold_task_emits_exact_harbor_025_layout(tmp_path: Path):
     base_repo = tmp_path / "click_repo"
     (base_repo / "src" / "click").mkdir(parents=True)
     (base_repo / "src" / "click" / "core.py").write_text("VALUE = 1\n", encoding="utf-8")
-    (base_repo / "tests").mkdir(parents=True)
-    (base_repo / "tests" / "test_core.py").write_text(
-        "def test_existing_behavior():\n    assert True\n",
-        encoding="utf-8",
-    )
 
     spec = {
         "feature_id": "mutually_exclusive_option_groups",
@@ -31,6 +26,9 @@ def test_scaffold_task_emits_exact_harbor_025_layout(tmp_path: Path):
         "regression_risk_notes": "Preserve existing click.Option defaults when no group is specified.",
     }
 
+    real_f2p = ["tests.test_feature_mutually_exclusive_option_groups::test_exclusive_group_conflict"]
+    real_p2p = ["tests.test_options::test_flag[True]", "tests.test_core::test_existing_behavior"]
+
     task_dir = scaffolder.scaffold_task(
         spec=spec,
         commit_sha=CLICK_BASE_COMMIT,
@@ -38,6 +36,8 @@ def test_scaffold_task_emits_exact_harbor_025_layout(tmp_path: Path):
         out_dir=tmp_path / "out",
         reference_files={"src/click/core.py": "VALUE = 2\n"},
         feature_test_code="def test_exclusive_group_conflict():\n    assert True\n",
+        fail_to_pass=real_f2p,
+        pass_to_pass=real_p2p,
     )
 
     actual_files = sorted(
@@ -68,9 +68,16 @@ def test_scaffold_task_emits_exact_harbor_025_layout(tmp_path: Path):
     assert "## Public API Signatures" in instr
     assert "## Regression Notes" in instr
 
-    # task.toml schema check
+    # task.toml Harbor 0.25 schema_version = "1.4" check
     toml_data = tomllib.loads((task_dir / "task.toml").read_text(encoding="utf-8"))
-    assert toml_data["version"] == "1.0"
+    assert toml_data["schema_version"] == "1.4"
+    assert "version" not in toml_data
+
+    task_section = toml_data["task"]
+    assert task_section["name"] == "innodata-ctf/click-mutually-exclusive-option-groups"
+    assert task_section["version"] == "1.0.0"
+    assert task_section["description"] == "Mutually Exclusive Option Groups"
+
     meta = toml_data["metadata"]
     assert meta["repo_name"] == "pallets/click"
     assert meta["repo_url"] == "https://github.com/pallets/click"
@@ -81,15 +88,20 @@ def test_scaffold_task_emits_exact_harbor_025_layout(tmp_path: Path):
     assert meta["test_command"] == "pytest"
     assert meta["feature_id"] == "mutually_exclusive_option_groups"
     assert meta["variation_axis"] == "option-constraints"
-    assert toml_data["verifier"]["reward_path"] == "/logs/verifier/reward.txt"
-    assert toml_data["verifier"]["timeout_sec"] == 120
-    assert toml_data["agent"]["timeout_sec"] == 300
 
-    # Dockerfile clones repo at pinned commit (never COPY repo/)
+    verifier = toml_data["verifier"]
+    assert "reward_path" not in verifier
+    assert verifier["timeout_sec"] == 300
+    assert verifier["environment_mode"] == "shared"
+
+    assert toml_data["agent"]["timeout_sec"] == 300
+    assert toml_data["environment"]["build_timeout_sec"] == 900
+
+    # Dockerfile clones repo at pinned commit and pins pytest==9.2.0
     dockerfile = (task_dir / "environment" / "Dockerfile").read_text(encoding="utf-8")
     assert "FROM python:3.12-slim" in dockerfile
     assert f"git clone https://github.com/pallets/click.git /app && git checkout {CLICK_BASE_COMMIT}" in dockerfile
-    assert "pip install --no-cache-dir -e . pytest" in dockerfile
+    assert "RUN pip install --no-cache-dir -e . pytest==9.2.0" in dockerfile
     assert "COPY repo/" not in dockerfile
 
     # solve.sh only applies /solution/solution.patch
@@ -100,11 +112,28 @@ def test_scaffold_task_emits_exact_harbor_025_layout(tmp_path: Path):
     assert "-VALUE = 1" in patch
     assert "+VALUE = 2" in patch
 
-    # fail_to_pass.json and pass_to_pass.json
+    # fail_to_pass.json and pass_to_pass.json preserve real "<classname>::<name>" lists
     f2p = json.loads((task_dir / "tests" / "fail_to_pass.json").read_text(encoding="utf-8"))
     p2p = json.loads((task_dir / "tests" / "pass_to_pass.json").read_text(encoding="utf-8"))
-    assert f2p == ["tests/test_feature_mutually_exclusive_option_groups.py::test_exclusive_group_conflict"]
-    assert p2p == ["tests/test_core.py::test_existing_behavior"]
+    assert f2p == real_f2p
+    assert p2p == real_p2p
+
+
+def test_scaffolder_does_not_ast_parse_pass_to_pass_or_fail_to_pass(tmp_path: Path):
+    base_repo = tmp_path / "click_repo"
+    (base_repo / "tests").mkdir(parents=True)
+    (base_repo / "tests" / "test_options.py").write_text("def test_should_not_be_ast_parsed(): pass\n", encoding="utf-8")
+
+    task_dir = scaffolder.scaffold_task(
+        spec={"feature_id": "no_ast", "title": "No AST Fallback", "varies_axis": "test-discovery"},
+        commit_sha=CLICK_BASE_COMMIT,
+        base_repo_dir=base_repo,
+        out_dir=tmp_path / "out",
+        reference_files={},
+        feature_test_code="def test_feat(): assert True\n",
+    )
+    assert json.loads((task_dir / "tests" / "pass_to_pass.json").read_text(encoding="utf-8")) == []
+    assert json.loads((task_dir / "tests" / "fail_to_pass.json").read_text(encoding="utf-8")) == []
 
 
 def test_solution_patch_applies_cleanly_with_git_apply(tmp_path: Path):
@@ -143,58 +172,136 @@ def test_solution_patch_applies_cleanly_with_git_apply(tmp_path: Path):
     assert (repo / "src" / "click" / "core.py").read_text(encoding="utf-8") == "DEFAULT_WIDTH = 100\n"
 
 
-def test_compute_reward_script_writes_binary_reward(tmp_path: Path):
+def _run_compute_reward(task_dir: Path, junit_xml_text: str, out_file: Path) -> tuple[int, str]:
+    xml_path = out_file.parent / f"{out_file.stem}.xml"
+    xml_path.write_text(junit_xml_text, encoding="utf-8")
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(task_dir / "tests" / "compute_reward.py"),
+            str(xml_path),
+            str(task_dir / "tests" / "fail_to_pass.json"),
+            str(task_dir / "tests" / "pass_to_pass.json"),
+            str(out_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode, out_file.read_text(encoding="utf-8").strip()
+
+
+def test_compute_reward_with_skipped_and_xfailed_tests_still_returns_one(tmp_path: Path):
     task_dir = scaffolder.scaffold_task(
-        spec={"feature_id": "reward_check", "title": "Reward Check", "varies_axis": "reward-test"},
+        spec={"feature_id": "skip_neutral", "title": "Skip Neutral", "varies_axis": "reward-skip"},
         commit_sha=CLICK_BASE_COMMIT,
         base_repo_dir=tmp_path,
         out_dir=tmp_path / "out",
         reference_files={},
-        feature_test_code="def test_new_feature():\n    assert True\n",
-        pass_to_pass=["tests/test_basic.py::test_existing"],
+        feature_test_code="",
+        fail_to_pass=[
+            "tests.test_feature_skip_neutral::test_one",
+            "tests.test_feature_skip_neutral::test_two[True]",
+        ],
+        pass_to_pass=[
+            "tests.test_options::test_flag[True]",
+            "tests.test_basic::test_existing",
+        ],
     )
 
-    junit_pass = tmp_path / "pass.xml"
-    junit_pass.write_text(
-        '<testsuite tests="2">'
-        '<testcase classname="tests.test_feature_reward_check" name="test_new_feature"/>'
+    junit_xml = (
+        '<testsuite tests="6">'
+        '<testcase classname="tests.test_feature_skip_neutral" name="test_one"/>'
+        '<testcase classname="tests.test_feature_skip_neutral" name="test_two[True]"/>'
+        '<testcase classname="tests.test_options" name="test_flag[True]"/>'
         '<testcase classname="tests.test_basic" name="test_existing"/>'
-        "</testsuite>\n",
-        encoding="utf-8",
+        '<testcase classname="tests.test_windows" name="test_win_only"><skipped type="pytest.skip" message="win32 only"/></testcase>'
+        '<testcase classname="tests.test_edge" name="test_known_xfail"><skipped type="pytest.xfail" message="expected fail"/></testcase>'
+        '<testcase classname="tests.test_unlisted" name="test_extra_noise"><failure message="untracked"/></testcase>'
+        "</testsuite>\n"
     )
-    reward_out = tmp_path / "reward.txt"
-    proc_ok = subprocess.run(
-        [
-            sys.executable,
-            str(task_dir / "tests" / "compute_reward.py"),
-            str(junit_pass),
-            str(task_dir / "tests" / "fail_to_pass.json"),
-            str(task_dir / "tests" / "pass_to_pass.json"),
-            str(reward_out),
-        ],
-        check=False,
-    )
-    assert proc_ok.returncode == 0
-    assert reward_out.read_text(encoding="utf-8").strip() == "1"
+    code, reward_str = _run_compute_reward(task_dir, junit_xml, tmp_path / "reward_skip.txt")
+    assert code == 0
+    assert reward_str == "1.0"
 
-    junit_fail = tmp_path / "fail.xml"
-    junit_fail.write_text(
-        '<testsuite tests="2">'
-        '<testcase classname="tests.test_feature_reward_check" name="test_new_feature"><failure message="boom"/></testcase>'
-        '<testcase classname="tests.test_basic" name="test_existing"/>'
-        "</testsuite>\n",
-        encoding="utf-8",
-    )
-    proc_fail = subprocess.run(
-        [
-            sys.executable,
-            str(task_dir / "tests" / "compute_reward.py"),
-            str(junit_fail),
-            str(task_dir / "tests" / "fail_to_pass.json"),
-            str(task_dir / "tests" / "pass_to_pass.json"),
-            str(reward_out),
+
+def test_compute_reward_partial_score_two_of_four_returns_half_and_exits_zero(tmp_path: Path):
+    task_dir = scaffolder.scaffold_task(
+        spec={"feature_id": "partial_case", "title": "Partial Case", "varies_axis": "reward-partial"},
+        commit_sha=CLICK_BASE_COMMIT,
+        base_repo_dir=tmp_path,
+        out_dir=tmp_path / "out",
+        reference_files={},
+        feature_test_code="",
+        fail_to_pass=[
+            "tests.test_feature_partial_case::test_a",
+            "tests.test_feature_partial_case::test_b",
+            "tests.test_feature_partial_case::test_c",
+            "tests.test_feature_partial_case::test_d",
         ],
-        check=False,
+        pass_to_pass=["tests.test_options::test_flag[True]"],
     )
-    assert proc_fail.returncode == 1
-    assert reward_out.read_text(encoding="utf-8").strip() == "0"
+
+    junit_xml = (
+        '<testsuite tests="5">'
+        '<testcase classname="tests.test_feature_partial_case" name="test_a"/>'
+        '<testcase classname="tests.test_feature_partial_case" name="test_b"/>'
+        '<testcase classname="tests.test_feature_partial_case" name="test_c"><failure message="nope"/></testcase>'
+        '<testcase classname="tests.test_feature_partial_case" name="test_d"><error message="err"/></testcase>'
+        '<testcase classname="tests.test_options" name="test_flag[True]"/>'
+        "</testsuite>\n"
+    )
+    code, reward_str = _run_compute_reward(task_dir, junit_xml, tmp_path / "reward_partial.txt")
+    assert code == 0
+    assert reward_str == "0.5"
+
+
+def test_compute_reward_regression_failure_returns_zero_and_exits_zero(tmp_path: Path):
+    task_dir = scaffolder.scaffold_task(
+        spec={"feature_id": "reg_fail", "title": "Regression Fail", "varies_axis": "reward-reg"},
+        commit_sha=CLICK_BASE_COMMIT,
+        base_repo_dir=tmp_path,
+        out_dir=tmp_path / "out",
+        reference_files={},
+        feature_test_code="",
+        fail_to_pass=["tests.test_feature_reg_fail::test_ok"],
+        pass_to_pass=[
+            "tests.test_options::test_flag[True]",
+            "tests.test_options::test_flag[False]",
+        ],
+    )
+
+    junit_xml = (
+        '<testsuite tests="3">'
+        '<testcase classname="tests.test_feature_reg_fail" name="test_ok"/>'
+        '<testcase classname="tests.test_options" name="test_flag[True]"/>'
+        '<testcase classname="tests.test_options" name="test_flag[False]"><failure message="regression"/></testcase>'
+        "</testsuite>\n"
+    )
+    code, reward_str = _run_compute_reward(task_dir, junit_xml, tmp_path / "reward_reg.txt")
+    assert code == 0
+    assert reward_str == "0.0"
+
+
+def test_compute_reward_requires_exact_classname_and_name_match(tmp_path: Path):
+    task_dir = scaffolder.scaffold_task(
+        spec={"feature_id": "exact_match", "title": "Exact Match", "varies_axis": "reward-exact"},
+        commit_sha=CLICK_BASE_COMMIT,
+        base_repo_dir=tmp_path,
+        out_dir=tmp_path / "out",
+        reference_files={},
+        feature_test_code="",
+        fail_to_pass=["tests.test_feature_exact_match::test_flag[True]"],
+        pass_to_pass=[],
+    )
+
+    # Same bare function name under a different classname or different param must NOT match
+    junit_xml = (
+        '<testsuite tests="2">'
+        '<testcase classname="tests.test_other" name="test_flag[True]"/>'
+        '<testcase classname="tests.test_feature_exact_match" name="test_flag[False]"/>'
+        "</testsuite>\n"
+    )
+    code, reward_str = _run_compute_reward(task_dir, junit_xml, tmp_path / "reward_exact.txt")
+    assert code == 0
+    assert reward_str == "0.0"

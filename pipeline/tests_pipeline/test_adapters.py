@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import subprocess
 import pytest
 
 import adapters
@@ -14,6 +15,20 @@ from adapters.click_adapter import (
 from adapters.shelfkeeper_demo import ShelfKeeperAdapter
 from ictf_config import ConfigError
 import repo_analyzer
+
+
+def _init_git_repo(repo_dir: Path) -> str:
+    subprocess.run(["git", "init", "-q", str(repo_dir)], check=True)
+    subprocess.run(["git", "-C", str(repo_dir), "config", "user.email", "ci@example.com"], check=True)
+    subprocess.run(["git", "-C", str(repo_dir), "config", "user.name", "CI"], check=True)
+    subprocess.run(["git", "-C", str(repo_dir), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo_dir), "commit", "-q", "-m", "init"], check=True)
+    return subprocess.run(
+        ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
 
 
 def test_default_adapter_is_click():
@@ -35,6 +50,27 @@ def test_registry_resolves_click():
 def test_click_adapter_rejects_invalid_base_commit():
     with pytest.raises(ConfigError, match="40 hexadecimal"):
         ClickAdapter(base_commit="cf19179")
+
+
+def test_click_adapter_raises_config_error_on_wrong_head(tmp_path: Path):
+    pkg = tmp_path / "src" / "click"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    _init_git_repo(tmp_path)
+
+    adapter = ClickAdapter(base_commit=CLICK_BASE_COMMIT)
+    with pytest.raises(ConfigError) as exc_info:
+        adapter.summarize(str(tmp_path))
+
+    msg = str(exc_info.value)
+    assert f"git -C {tmp_path} checkout {CLICK_BASE_COMMIT}" in msg
+
+
+def test_click_adapter_raises_config_error_when_not_a_git_repo(tmp_path: Path):
+    adapter = ClickAdapter(base_commit=CLICK_BASE_COMMIT)
+    with pytest.raises(ConfigError) as exc_info:
+        adapter.summarize(str(tmp_path))
+    assert f"git -C {tmp_path} checkout {CLICK_BASE_COMMIT}" in str(exc_info.value)
 
 
 def test_click_adapter_summarize_builds_ast_tests_and_covered_areas(tmp_path: Path):
@@ -60,12 +96,13 @@ def test_click_adapter_summarize_builds_ast_tests_and_covered_areas(tmp_path: Pa
         encoding="utf-8",
     )
 
-    summary = ClickAdapter().summarize(str(tmp_path))
+    head = _init_git_repo(tmp_path)
+    summary = ClickAdapter(base_commit=head).summarize(str(tmp_path))
     assert summary.repo_name == "pallets/click"
     assert summary.repo_url == "https://github.com/pallets/click"
     assert summary.package_dir == "src/click"
     assert summary.test_dir == "tests"
-    assert summary.commit_sha == CLICK_BASE_COMMIT
+    assert summary.commit_sha == head
     assert "src/click/core.py" in summary.modules
     assert any("Command" in line and "echo" in line for line in summary.ast_overview)
     assert "tests/test_basic.py" in summary.existing_tests

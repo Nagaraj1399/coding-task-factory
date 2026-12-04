@@ -40,7 +40,7 @@ const ADAPTER_REGISTRY: Record<
 };
 
 const COMPUTE_REWARD_PY = `#!/usr/bin/env python3
-"""Compute Harbor 0.25.x binary reward from pytest JUnit XML results (offline, stdlib-only)."""
+"""Compute Harbor 0.25 partial float reward from pytest JUnit XML results (offline, stdlib-only)."""
 from __future__ import annotations
 
 import json
@@ -66,39 +66,29 @@ def _parse_junit(xml_path: Path) -> tuple[set[str], set[str]]:
     for tc in tree.getroot().iter("testcase"):
         name = tc.attrib.get("name", "")
         classname = tc.attrib.get("classname", "")
-        short_name = name.split("[")[0]
-        keys = {name, short_name}
-        if classname:
-            file_part = classname.replace(".", "/") + ".py"
-            keys.add(f"{file_part}::{name}")
-            keys.add(f"{file_part}::{short_name}")
-        has_failure = (
-            tc.find("failure") is not None
-            or tc.find("error") is not None
-            or tc.find("skipped") is not None
-        )
-        (failed if has_failure else passed).update(keys)
+        key = f"{classname}::{name}" if classname else name
+        if tc.find("failure") is not None or tc.find("error") is not None:
+            failed.add(key)
+        elif tc.find("skipped") is not None:
+            continue
+        else:
+            passed.add(key)
     return passed, failed
 
 
-def _node_passed(node_id: str, passed: set[str], failed: set[str]) -> bool:
-    test_func = node_id.split("::")[-1]
-    if node_id in failed or test_func in failed:
-        return False
-    return node_id in passed or test_func in passed
-
-
-def compute_reward(junit_xml: Path, f2p_path: Path, p2p_path: Path, reward_path: Path) -> int:
+def compute_reward(junit_xml: Path, f2p_path: Path, p2p_path: Path, reward_path: Path) -> float:
     passed, failed = _parse_junit(junit_xml)
     f2p = _load_node_ids(f2p_path)
     p2p = _load_node_ids(p2p_path)
-    all_ok = (
-        bool(f2p)
-        and all(_node_passed(n, passed, failed) for n in f2p)
-        and all(_node_passed(n, passed, failed) for n in p2p)
-        and len(failed) == 0
-    )
-    reward = 1 if all_ok else 0
+
+    if any(nid in failed for nid in p2p):
+        reward = 0.0
+    elif not f2p:
+        reward = 0.0
+    else:
+        f2p_passed = sum(1 for nid in f2p if nid in passed)
+        reward = float(f2p_passed) / float(len(f2p))
+
     reward_path.parent.mkdir(parents=True, exist_ok=True)
     reward_path.write_text(f"{reward}\\n", encoding="utf-8")
     return reward
@@ -106,13 +96,13 @@ def compute_reward(junit_xml: Path, f2p_path: Path, p2p_path: Path, reward_path:
 
 def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
-    reward = compute_reward(
+    compute_reward(
         Path(args[0]) if len(args) > 0 else Path("/tmp/pytest-results.xml"),
         Path(args[1]) if len(args) > 1 else Path("/tests/fail_to_pass.json"),
         Path(args[2]) if len(args) > 2 else Path("/tests/pass_to_pass.json"),
         Path(args[3]) if len(args) > 3 else Path("/logs/verifier/reward.txt"),
     )
-    return 0 if reward == 1 else 1
+    return 0
 
 
 if __name__ == "__main__":
@@ -199,10 +189,10 @@ function validatePipelineConfig(
   };
 }
 
-function extractTestNodeIds(featureTestCode: string, relTestPath: string): string[] {
+function extractJunitNodeIds(featureTestCode: string, featureId: string): string[] {
+  const classname = `tests.test_feature_${featureId}`;
   const matches = Array.from(featureTestCode.matchAll(/^def (test_[a-zA-Z0-9_]+)\(/gm));
-  if (matches.length === 0) return [relTestPath];
-  return matches.map((m) => `${relTestPath}::${m[1]}`);
+  return matches.map((m) => `${classname}::${m[1]}`);
 }
 
 function buildHarborFiles(
@@ -229,7 +219,13 @@ ${spec.public_api_signatures.map((s) => `- \`${s}\``).join('\n')}
 ${spec.regression_risk_notes}
 `;
 
-  const taskToml = `version = "1.0"
+  const taskSlug = spec.feature_id.replace(/_/g, '-');
+  const taskToml = `schema_version = "1.4"
+
+[task]
+name = "innodata-ctf/click-${taskSlug}"
+version = "1.0.0"
+description = "${spec.title.replace(/"/g, '\\"')}"
 
 [metadata]
 repo_name = "pallets/click"
@@ -242,11 +238,14 @@ feature_id = "${spec.feature_id}"
 variation_axis = "${spec.varies_axis}"
 
 [verifier]
-timeout_sec = 120
-reward_path = "/logs/verifier/reward.txt"
+timeout_sec = 300
+environment_mode = "shared"
 
 [agent]
 timeout_sec = 300
+
+[environment]
+build_timeout_sec = 900
 `;
 
   const cloneUrl = config.repo_url.endsWith('.git') ? config.repo_url : `${config.repo_url}.git`;
@@ -254,7 +253,7 @@ timeout_sec = 300
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN git clone ${cloneUrl} /app && git checkout ${config.base_commit}
-RUN pip install --no-cache-dir -e . pytest
+RUN pip install --no-cache-dir -e . pytest==9.2.0
 `;
 
   const solveSh = `#!/usr/bin/env bash
@@ -270,12 +269,12 @@ set -euo pipefail
 mkdir -p /logs/verifier
 cp /tests/${featureTestFilename} /app/tests/${featureTestFilename}
 set +e
-${config.test_command} -q --junitxml=/tmp/pytest-results.xml /app/tests
+${config.test_command} -q -p no:cacheprovider --junitxml=/tmp/pytest-results.xml /app/tests
 set -e
 python3 /tests/compute_reward.py /tmp/pytest-results.xml /tests/fail_to_pass.json /tests/pass_to_pass.json /logs/verifier/reward.txt
 `;
 
-  const failToPass = extractTestNodeIds(featureTestCode, featureTestPath);
+  const failToPass = extractJunitNodeIds(featureTestCode, spec.feature_id);
   const passToPass = CLICK_REPO_SUMMARY.existing_tests;
 
   return {
