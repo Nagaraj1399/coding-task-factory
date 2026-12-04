@@ -1,21 +1,132 @@
 @import "tailwindcss";
 
+/* Factory Floor design tokens, synced from the Stitch export (.stitch/designs/*.html). */
 @theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --color-primary: #F4C21B;
+  --color-on-primary: #16233A;
+  --color-primary-container: #FFF1BF;
+  --color-on-primary-container: #4A3A00;
+  --color-secondary: #16233A;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #DCE1EA;
+  --color-on-secondary-container: #16233A;
+  --color-tertiary: #2C4A7A;
+  --color-on-tertiary: #FFFFFF;
+  --color-background: #ECEDE9;
+  --color-on-background: #16233A;
+  --color-surface: #ECEDE9;
+  --color-surface-dim: #E1E2DD;
+  --color-surface-bright: #F5F5F2;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #F7F7F5;
+  --color-surface-container: #F1F2EF;
+  --color-surface-container-high: #E6E7E3;
+  --color-surface-container-highest: #DDDFDA;
+  --color-on-surface: #16233A;
+  --color-on-surface-variant: #556070;
+  --color-inverse-surface: #16233A;
+  --color-inverse-on-surface: #E8ECF2;
+  --color-inverse-muted: #A9B4C4;
+  --color-inverse-line: #2E3D57;
+  --color-outline: #8A93A0;
+  --color-outline-variant: #D3D6D1;
+  --color-success: #1E7F4F;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #DDF0E5;
+  --color-on-success-container: #0F4A2D;
+  --color-error: #C4352B;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #F8DEDB;
+  --color-on-error-container: #7A1C15;
+  --color-warning: #9A6A00;
+  --color-warning-container: #FFF1BF;
+  --color-on-warning-container: #4A3A00;
+  --color-code-surface: #16233A;
+  --color-on-code-surface: #E8ECF2;
+  --color-code-muted: #7D8AA0;
+
+  --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-code: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --text-display-lg: 40px;
+  --text-display-lg--line-height: 44px;
+  --text-display-lg--letter-spacing: -0.01em;
+  --text-display-lg--font-weight: 700;
+  --text-headline-md: 22px;
+  --text-headline-md--line-height: 28px;
+  --text-headline-md--font-weight: 700;
+  --text-title-sm: 16px;
+  --text-title-sm--line-height: 22px;
+  --text-title-sm--font-weight: 600;
+  --text-body-base: 15px;
+  --text-body-base--line-height: 23px;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 19px;
+  --text-station-label: 13px;
+  --text-station-label--line-height: 16px;
+  --text-station-label--letter-spacing: 0.01em;
+  --text-station-label--font-weight: 600;
+  --text-reward-xl: 40px;
+  --text-reward-xl--line-height: 44px;
+  --text-reward-xl--letter-spacing: -0.01em;
+  --text-reward-xl--font-weight: 700;
+  --text-code: 13px;
+  --text-code--line-height: 20px;
+
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-2xl: 48px;
 }
 
 @layer base {
   html {
-    font-family: var(--font-sans);
+    font-family: var(--font-body);
+    background-color: var(--color-background);
+    color: var(--color-on-background);
   }
 
-  h1, h2, h3, h4 {
-    font-family: var(--font-display);
+  :focus-visible {
+    outline: 2px solid var(--color-secondary);
+    outline-offset: 2px;
   }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+@layer utilities {
+  .stretch-wide { font-stretch: 112%; }
+  .stretch-wider { font-stretch: 118%; }
+  .stretch-widest { font-stretch: 125%; }
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+}
+
+/* Production line hazard track: the only patterned element in the system. */
+.hazard-track {
+  height: 6px;
+  border-radius: 1px;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-primary) 0 8px,
+    var(--color-inverse-line) 8px 16px
+  );
+  background-size: 22.63px 22.63px;
+}
+
+.hazard-track[data-running="true"] {
+  animation: hazard-move 0.9s linear infinite;
+}
+
+@keyframes hazard-move {
+  to { background-position: 22.63px 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hazard-track[data-running="true"] { animation: none; }
 }

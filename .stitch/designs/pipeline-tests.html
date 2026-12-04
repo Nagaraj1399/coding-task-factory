@@ -1,0 +1,355 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pipeline tests — Coding Task Factory</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#F4C21B',
+        'on-primary': '#16233A',
+        'primary-container': '#FFF1BF',
+        'on-primary-container': '#4A3A00',
+        'secondary': '#16233A',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#DCE1EA',
+        'on-secondary-container': '#16233A',
+        'tertiary': '#2C4A7A',
+        'on-tertiary': '#FFFFFF',
+        'background': '#ECEDE9',
+        'on-background': '#16233A',
+        'surface': '#ECEDE9',
+        'surface-dim': '#E1E2DD',
+        'surface-bright': '#F5F5F2',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F7F7F5',
+        'surface-container': '#F1F2EF',
+        'surface-container-high': '#E6E7E3',
+        'surface-container-highest': '#DDDFDA',
+        'on-surface': '#16233A',
+        'on-surface-variant': '#556070',
+        'inverse-surface': '#16233A',
+        'inverse-on-surface': '#E8ECF2',
+        'inverse-primary': '#F4C21B',
+        'outline': '#8A93A0',
+        'outline-variant': '#D3D6D1',
+        'success': '#1E7F4F',
+        'on-success': '#FFFFFF',
+        'success-container': '#DDF0E5',
+        'on-success-container': '#0F4A2D',
+        'error': '#C4352B',
+        'on-error': '#FFFFFF',
+        'error-container': '#F8DEDB',
+        'on-error-container': '#7A1C15',
+        'warning': '#9A6A00',
+        'warning-container': '#FFF1BF',
+        'code-surface': '#16233A',
+        'on-code-surface': '#E8ECF2',
+      },
+      borderRadius: {
+        'none': 0,
+        'sm': '3px',
+        'DEFAULT': '4px',
+        'md': '6px',
+        'lg': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'unit': '4px',
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'gutter': '24px',
+        'margin-mobile': '16px',
+        'margin-desktop': '32px',
+      },
+      fontFamily: {
+        'display': ['"Archivo"', 'sans-serif'],
+        'headline': ['"Archivo"', 'sans-serif'],
+        'title': ['"Archivo"', 'sans-serif'],
+        'body': ['"Archivo"', 'sans-serif'],
+        'label': ['"Archivo"', 'sans-serif'],
+        'reward': ['"Archivo"', 'sans-serif'],
+        'code': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0', fontWeight: '700' }],
+        'title-sm': ['16px', { lineHeight: '22px', letterSpacing: '0', fontWeight: '600' }],
+        'body-base': ['15px', { lineHeight: '23px', letterSpacing: '0', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0', fontWeight: '400' }],
+        'station-label': ['13px', { lineHeight: '16px', letterSpacing: '0.01em', fontWeight: '600' }],
+        'reward-xl': ['32px', { lineHeight: '36px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'code': ['13px', { lineHeight: '20px', letterSpacing: '0', fontWeight: '400' }],
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400;100..125,600;100..125,700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style>
+    @keyframes gradientShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    .animate-gradient-flow {
+      background-size: 200% 200%;
+      animation: gradientShift 6s ease infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-gradient-flow { animation: none; }
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Fixed Left Sidebar (248px, Ink) -->
+    <aside class="w-[248px] shrink-0 bg-inverse-surface text-inverse-on-surface min-h-[1024px] flex flex-col justify-between p-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-xl">
+        <div class="pb-md border-b border-outline/20">
+          <span class="font-headline text-title-sm text-inverse-on-surface font-bold block" style="font-stretch: 112%;">Coding Task Factory</span>
+        </div>
+
+        <nav aria-label="Primary navigation" class="flex flex-col gap-xs">
+          <a href="../run-a-batch/RunABatch.html" class="px-3 py-2 rounded text-inverse-on-surface/80 hover:text-inverse-on-surface hover:bg-tertiary/40 font-label text-body-sm font-semibold flex items-center gap-sm transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">precision_manufacturing</span>
+            <span>Run a batch</span>
+          </a>
+          <a href="../task-packages/TaskPackages.html" class="px-3 py-2 rounded text-inverse-on-surface/80 hover:text-inverse-on-surface hover:bg-tertiary/40 font-label text-body-sm font-semibold flex items-center gap-sm transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">inventory_2</span>
+            <span>Task packages</span>
+          </a>
+          <a href="../repository/Repository.html" class="px-3 py-2 rounded text-inverse-on-surface/80 hover:text-inverse-on-surface hover:bg-tertiary/40 font-label text-body-sm font-semibold flex items-center gap-sm transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">folder_data</span>
+            <span>Repository</span>
+          </a>
+          <a href="../pipeline-tests/PipelineTests.html" aria-current="page" class="px-3 py-2 rounded bg-gradient-to-r from-tertiary via-secondary to-tertiary animate-gradient-flow text-on-tertiary font-label text-body-sm font-semibold flex items-center gap-sm">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">fact_check</span>
+            <span>Pipeline tests</span>
+          </a>
+          <a href="../source-code/SourceCode.html" class="px-3 py-2 rounded text-inverse-on-surface/80 hover:text-inverse-on-surface hover:bg-tertiary/40 font-label text-body-sm font-semibold flex items-center gap-sm transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">code</span>
+            <span>Source code</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="pt-md border-t border-outline/30 flex flex-col gap-xs text-body-sm text-inverse-on-surface/80">
+        <div class="flex items-center justify-between gap-sm">
+          <span>Last batch</span>
+          <span class="text-inverse-on-surface font-semibold tabular-nums">5 of 5 verified</span>
+        </div>
+        <div class="flex items-center justify-between gap-sm">
+          <span>Repository</span>
+          <span class="font-code text-code text-inverse-on-surface">pallets/click</span>
+        </div>
+        <div class="flex items-center justify-between gap-sm">
+          <span>Harbor</span>
+          <span class="text-inverse-on-surface tabular-nums">0.25</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Work Area -->
+    <main class="flex-1 min-w-0 bg-background">
+      <div class="max-w-[1280px] p-xl flex flex-col gap-xl">
+        <!-- Top Bar -->
+        <header class="flex flex-wrap items-center justify-between gap-md">
+          <h1 class="font-headline text-headline-md text-on-background" style="font-stretch: 112%;">Pipeline tests</h1>
+
+          <div class="flex items-center gap-md">
+            <div role="tablist" aria-label="Test mode" class="inline-flex items-center bg-surface-container-lowest border border-outline-variant rounded p-1 gap-xs">
+              <button role="tab" aria-selected="true" class="px-3 py-1.5 rounded-sm bg-secondary text-on-secondary font-label text-body-sm font-semibold">Offline</button>
+              <button role="tab" aria-selected="false" class="px-3 py-1.5 rounded-sm text-on-surface-variant hover:text-on-surface font-label text-body-sm font-semibold">Docker</button>
+              <button role="tab" aria-selected="false" class="px-3 py-1.5 rounded-sm text-on-surface-variant hover:text-on-surface font-label text-body-sm font-semibold">Live</button>
+            </div>
+
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-sm h-[36px] px-md rounded bg-surface-container-lowest border border-outline text-on-surface font-label text-body-sm font-semibold transition-colors hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
+              <span data-design-text-token="body-sm">Run tests</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Results Summary Row -->
+        <section aria-label="Test summary" class="grid grid-cols-2 lg:grid-cols-4 gap-md">
+          <div class="bg-gradient-to-br from-surface-container-lowest via-success-container/50 to-surface-container-lowest animate-gradient-flow border border-outline-variant/80 rounded-md p-lg flex flex-col gap-xs">
+            <span class="text-body-sm text-on-surface-variant">Passed</span>
+            <span class="font-headline text-headline-md text-success tabular-nums">55 passed</span>
+          </div>
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-md p-lg flex flex-col gap-xs">
+            <span class="text-body-sm text-on-surface-variant">Failed</span>
+            <span class="font-headline text-headline-md text-on-surface tabular-nums">0 failed</span>
+          </div>
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-md p-lg flex flex-col gap-xs">
+            <span class="text-body-sm text-on-surface-variant">Skipped by mode</span>
+            <span class="font-title text-title-sm text-on-surface-variant tabular-nums">5 deselected (need Docker or API key)</span>
+          </div>
+          <div class="bg-surface-container-lowest border border-outline-variant rounded-md p-lg flex flex-col gap-xs">
+            <span class="text-body-sm text-on-surface-variant">Duration</span>
+            <span class="font-headline text-headline-md text-on-surface tabular-nums">1.1 s</span>
+          </div>
+        </section>
+
+        <!-- Test Matrix Sheet -->
+        <section data-component-id="card-sheet" data-component-type="card" data-component-variant="outlined" class="bg-surface-container-lowest border border-outline-variant rounded-md p-lg flex flex-col gap-md">
+          <header class="flex items-center justify-between gap-md">
+            <h2 class="font-title text-title-sm text-on-surface">Test matrix</h2>
+            <span class="text-body-sm text-on-surface-variant tabular-nums">9 modules</span>
+          </header>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-body-sm">
+              <thead>
+                <tr class="border-b border-outline-variant text-on-surface-variant">
+                  <th class="py-sm pr-md font-semibold">Module</th>
+                  <th class="py-sm pr-md font-semibold">Test file</th>
+                  <th class="py-sm pr-md font-semibold">Tests</th>
+                  <th class="py-sm font-semibold text-right">Result</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-outline-variant">
+                <tr>
+                  <td class="py-sm pr-md font-semibold text-on-surface">config</td>
+                  <td class="py-sm pr-md font-code text-code text-on-surface-variant">tests/test_ictf_config.py</td>
+                  <td class="py-sm pr-md tabular-nums">4</td>
+                  <td class="py-sm text-right"><span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span></td>
+                </tr>
+                <tr>
+                  <td class="py-sm pr-md font-semibold text-on-surface">CLI</td>
+                  <td class="py-sm pr-md font-code text-code text-on-surface-variant">tests/test_cli.py</td>
+                  <td class="py-sm pr-md tabular-nums">7</td>
+                  <td class="py-sm text-right"><span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span></td>
+                </tr>
+                <tr>
+                  <td class="py-sm pr-md font-semibold text-on-surface">Groq client</td>
+                  <td class="py-sm pr-md font-code text-code text-on-surface-variant">tests/test_groq_client.py</td>
+                  <td class="py-sm pr-md tabular-nums">5</td>
+                  <td class="py-sm text-right"><span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span></td>
+                </tr>
+                <tr>
+                  <td class="py-sm pr-md font-semibold text-on-surface">task ideator</td>
+                  <td class="py-sm pr-md font-code text-code text-on-surface-variant">tests/test_task_ideator.py</td>
+                  <td class="py-sm pr-md tabular-nums">6</td>
+                  <td class="py-sm text-right"><span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span></td>
+                </tr>
+                <tr>
+                  <td class="py-sm pr-md font-semibold text-on-surface">reference solver</td>
+                  <td class="py-sm pr-md font-code text-code text-on-surface-variant">tests/test_reference_solver.py</td>
+                  <td class="py-sm pr-md tabular-nums">6</td>
+                  <td class="py-sm text-right"><span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span></td>
+                </tr>
+                <tr>
+                  <td class="py-sm pr-md font-semibold text-on-surface">batch</td>
+                  <td class="py-sm pr-md font-code text-code text-on-surface-variant">tests/test_batch.py</td>
+                  <td class="py-sm pr-md tabular-nums">5</td>
+                  <td class="py-sm text-right"><span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span></td>
+                </tr>
+                <tr>
+                  <td class="py-sm pr-md font-semibold text-on-surface">adapters</td>
+                  <td class="py-sm pr-md font-code text-code text-on-surface-variant">tests/test_adapters.py</td>
+                  <td class="py-sm pr-md tabular-nums">6</td>
+                  <td class="py-sm text-right"><span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span></td>
+                </tr>
+                <!-- Expanded row: scaffolder -->
+                <tr class="bg-surface-container-low">
+                  <td class="py-sm pr-md font-semibold text-on-surface align-top">scaffolder</td>
+                  <td class="py-sm pr-md font-code text-code text-on-surface-variant align-top">
+                    <div>tests/test_scaffolder.py</div>
+                    <ul class="mt-sm pl-md border-l-2 border-outline-variant flex flex-col gap-xs font-body text-body-sm text-on-surface">
+                      <li class="flex items-center gap-xs">
+                        <span class="material-symbols-outlined text-[16px] text-success" aria-hidden="true">check</span>
+                        <span>compute reward ignores skipped tests</span>
+                      </li>
+                      <li class="flex items-center gap-xs">
+                        <span class="material-symbols-outlined text-[16px] text-success" aria-hidden="true">check</span>
+                        <span>partial reward: 2 of 4 gives 0.5</span>
+                      </li>
+                      <li class="flex items-center gap-xs">
+                        <span class="material-symbols-outlined text-[16px] text-success" aria-hidden="true">check</span>
+                        <span>regression failure gives 0.0</span>
+                      </li>
+                    </ul>
+                  </td>
+                  <td class="py-sm pr-md tabular-nums align-top">9</td>
+                  <td class="py-sm text-right align-top"><span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span></td>
+                </tr>
+                <tr>
+                  <td class="py-sm pr-md font-semibold text-on-surface">validator</td>
+                  <td class="py-sm pr-md font-code text-code text-on-surface-variant">tests/test_validator.py</td>
+                  <td class="py-sm pr-md tabular-nums">7</td>
+                  <td class="py-sm text-right"><span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Fault Drills Sheet -->
+        <section data-component-id="card-sheet" data-component-type="card" data-component-variant="outlined" class="bg-surface-container-lowest border border-outline-variant rounded-md p-lg flex flex-col gap-md">
+          <header class="flex items-center justify-between gap-md">
+            <h2 class="font-title text-title-sm text-on-surface">Fault drills</h2>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-sm h-[36px] px-md rounded bg-surface-container-lowest border border-outline text-on-surface font-label text-body-sm font-semibold transition-colors hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
+              <span data-design-text-token="body-sm">Run all 5 drills</span>
+            </button>
+          </header>
+
+          <div class="divide-y divide-outline-variant border-t border-outline-variant text-body-sm">
+            <div class="py-sm grid grid-cols-12 items-center gap-md">
+              <span class="col-span-4 font-semibold text-on-surface">Model returns invalid JSON</span>
+              <span class="col-span-6 text-on-surface-variant">Retries then stops with a clear error</span>
+              <div class="col-span-2 flex justify-end">
+                <span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span>
+              </div>
+            </div>
+
+            <div class="py-sm grid grid-cols-12 items-center gap-md">
+              <span class="col-span-4 font-semibold text-on-surface">Duplicate variation axis</span>
+              <span class="col-span-6 text-on-surface-variant">Rejected and re-ideated</span>
+              <div class="col-span-2 flex justify-end">
+                <span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span>
+              </div>
+            </div>
+
+            <div class="py-sm grid grid-cols-12 items-center gap-md">
+              <span class="col-span-4 font-semibold text-on-surface">Reference solution fails oracle</span>
+              <span class="col-span-6 text-on-surface-variant">Task marked Unverified</span>
+              <div class="col-span-2 flex justify-end">
+                <span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span>
+              </div>
+            </div>
+
+            <div class="py-sm grid grid-cols-12 items-center gap-md">
+              <span class="col-span-4 font-semibold text-on-surface">Re-run into same folder</span>
+              <span class="col-span-6 text-on-surface-variant">Old output replaced cleanly</span>
+              <div class="col-span-2 flex justify-end">
+                <span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span>
+              </div>
+            </div>
+
+            <div class="py-sm grid grid-cols-12 items-center gap-md">
+              <span class="col-span-4 font-semibold text-on-surface">Docker is not running</span>
+              <span class="col-span-6 text-on-surface-variant">Exits with an instruction to start Docker</span>
+              <div class="col-span-2 flex justify-end">
+                <span class="inline-flex items-center gap-xs rounded-full px-3 py-0.5 bg-success-container text-on-success-container font-semibold">Passed</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>
+
