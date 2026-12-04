@@ -7,6 +7,11 @@ export interface PipelineConfig {
   out_dir: string;
   max_ideation_retries: number;
   adapter: string;
+  repo_url: string;
+  base_commit: string;
+  license: string;
+  language: string;
+  test_command: string;
 }
 
 export interface ModuleAstSummary {
@@ -18,11 +23,14 @@ export interface ModuleAstSummary {
 }
 
 export interface RepoSummary {
+  repo_name: string;
+  repo_url: string;
   repo_root: string;
   package_dir: string;
   test_dir: string;
   commit_sha: string;
   used_axes: string[];
+  covered_feature_areas: string[];
   modules: ModuleAstSummary[];
   existing_tests: string[];
 }
@@ -30,9 +38,11 @@ export interface RepoSummary {
 export interface TaskSpec {
   feature_id: string;
   title: string;
+  context: string;
   varies_axis: string;
   requirements: string[];
   acceptance_criteria: string[];
+  public_api_signatures: string[];
   feature_test_ideas: string[];
   regression_risk_notes: string;
 }
@@ -69,6 +79,7 @@ export interface AttemptTrace {
 
 export interface ReferenceAttempt {
   files: Record<string, string>;
+  solution_patch: string;
   feature_test_code: string;
   attempts_used: number;
   verified: boolean;
@@ -81,10 +92,13 @@ export interface HarborTaskFiles {
   'task.toml': string;
   'environment/Dockerfile': string;
   'solution/solve.sh': string;
+  'solution/solution.patch': string;
   'tests/test.sh': string;
-  'tests/feature_test.py': string;
-  'validation_report.json': string;
-  referenceFiles: Record<string, string>;
+  feature_test_path: string;
+  feature_test_code: string;
+  'tests/fail_to_pass.json': string;
+  'tests/pass_to_pass.json': string;
+  'tests/compute_reward.py': string;
 }
 
 export interface TaskOutcome {
@@ -132,7 +146,14 @@ export interface ResilienceScenarioResult {
 
 export interface PythonModuleFile {
   path: string;
-  taskGroup: 'Task 1: Config & CLI' | 'Task 2: Self-Healing Solver' | 'Task 3: Batch & Summary' | 'Task 4: Robust Groq Client' | 'Task 5: Adapter Seam' | 'Tests (tests_pipeline)' | 'Core & Fixtures';
+  taskGroup:
+    | 'Task 1: Config & CLI'
+    | 'Task 2: Self-Healing Solver'
+    | 'Task 3: Batch & Summary'
+    | 'Task 4: Robust Groq Client'
+    | 'Task 5: Adapter Seam'
+    | 'Tests (tests_pipeline)'
+    | 'Core & Fixtures';
   description: string;
   code: string;
 }

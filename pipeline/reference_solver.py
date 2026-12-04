@@ -6,6 +6,13 @@ from pathlib import Path
 import tempfile
 
 from groq_client import call_chat
+from ictf_config import (
+    DEFAULT_BASE_COMMIT,
+    DEFAULT_LANGUAGE,
+    DEFAULT_LICENSE,
+    DEFAULT_REPO_URL,
+    DEFAULT_TEST_COMMAND,
+)
 import scaffolder
 import validator
 
@@ -32,6 +39,9 @@ def _build_prompt(
         *(f"- {req}" for req in spec.get("requirements", [])),
         "Acceptance Criteria:",
         *(f"- {ac}" for ac in spec.get("acceptance_criteria", [])),
+        "Constraints:",
+        "- Tests MUST run completely offline with zero network calls and zero external credentials.",
+        "- Do not break existing regression tests in the target repository.",
         "Repository Summary:",
         str(repo_summary),
         (
@@ -57,7 +67,7 @@ def _call_llm_for_reference(prompt: str, model: str = "openai/gpt-oss-120b") -> 
                 "role": "system",
                 "content": (
                     "You are a senior Python engineer synthesizing complete reference implementations "
-                    "and pytest feature tests for Harbor coding benchmark tasks. Output strict JSON only."
+                    "and offline pytest feature tests for Harbor 0.25.x coding benchmark tasks. Output strict JSON only."
                 ),
             },
             {"role": "user", "content": prompt},
@@ -81,6 +91,12 @@ def generate_reference(
     last_files: dict[str, str] = {}
     last_test_code = ""
 
+    commit_sha = getattr(repo_summary, "commit_sha", DEFAULT_BASE_COMMIT)
+    repo_root = getattr(repo_summary, "repo_root", ".")
+    repo_name = getattr(repo_summary, "repo_name", None) or None
+    repo_url = getattr(repo_summary, "repo_url", "") or DEFAULT_REPO_URL
+    test_dir = getattr(repo_summary, "test_dir", "tests")
+
     for attempt in range(1, max_attempts + 1):
         prompt = _build_prompt(spec, repo_summary, previous_failure_output=previous_failure)
         candidate = _call_llm_for_reference(prompt, model=model)
@@ -90,12 +106,18 @@ def generate_reference(
         with tempfile.TemporaryDirectory(prefix="ictf_trial_") as tmpdir:
             task_dir = scaffolder.scaffold_task(
                 spec=spec,
-                commit_sha=getattr(repo_summary, "commit_sha", "HEAD"),
-                base_repo_dir=getattr(repo_summary, "repo_root", "."),
+                commit_sha=commit_sha,
+                base_repo_dir=repo_root,
                 out_dir=Path(tmpdir),
                 reference_files=last_files,
                 feature_test_code=last_test_code,
                 human_corrections=None,
+                repo_name=repo_name,
+                repo_url=repo_url,
+                license_name=DEFAULT_LICENSE,
+                language=DEFAULT_LANGUAGE,
+                test_command=DEFAULT_TEST_COMMAND,
+                test_dir=test_dir,
             )
             report = validator.validate_task(Path(task_dir))
 

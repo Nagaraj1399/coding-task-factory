@@ -26,8 +26,12 @@ const TEST_MATRIX = [
     suite: 'Suite 2',
     tests: [
       'test_propose_task_returns_parsed_spec_dict',
-      'test_propose_task_includes_used_axes_in_prompt',
+      'test_propose_task_includes_used_axes_and_scope_rules_in_prompt',
       'test_propose_task_propagates_groq_error',
+      'test_validate_task_scope_rejects_bug_fixes',
+      'test_validate_task_scope_rejects_security_exploits',
+      'test_validate_task_scope_rejects_network_or_credentials',
+      'test_validate_task_scope_rejects_already_covered_upstream_click_feature',
     ],
   },
   {
@@ -69,12 +73,16 @@ const TEST_MATRIX = [
   },
   {
     module: 'pipeline/tests_pipeline/test_adapters.py',
-    covers: 'pipeline/adapters/__init__.py',
+    covers: 'pipeline/adapters/click_adapter.py',
     suite: 'Suite 6',
     tests: [
-      'test_registry_resolves_shelfkeeper_demo',
+      'test_default_adapter_is_click',
+      'test_registry_resolves_click',
+      'test_click_adapter_rejects_invalid_base_commit',
+      'test_click_adapter_summarize_builds_ast_tests_and_covered_areas',
+      'test_registry_retains_shelfkeeper_demo_as_offline_fixture',
+      'test_innodata_real_spike_is_not_registered',
       'test_unknown_adapter_name_raises_clear_error',
-      'test_shelfkeeper_adapter_summarize_matches_repo_analyzer_output',
     ],
   },
   {
@@ -82,8 +90,22 @@ const TEST_MATRIX = [
     covers: 'pipeline/ictf_config.py',
     suite: 'Config',
     tests: [
+      'test_pipeline_config_defaults_match_track1_click_rules',
       'test_load_config_reads_all_fields',
+      'test_load_config_defaults_task_count_to_five',
       'test_load_config_missing_repo_root_raises_config_error',
+      'test_base_commit_validation_rejects_short_or_non_hex_hashes',
+      'test_load_config_rejects_invalid_base_commit_in_toml',
+    ],
+  },
+  {
+    module: 'pipeline/tests_pipeline/test_scaffolder.py',
+    covers: 'pipeline/scaffolder.py',
+    suite: 'Harbor 0.25.x',
+    tests: [
+      'test_scaffold_task_emits_exact_harbor_025_layout',
+      'test_solution_patch_applies_cleanly_with_git_apply',
+      'test_compute_reward_script_writes_binary_reward',
     ],
   },
   {

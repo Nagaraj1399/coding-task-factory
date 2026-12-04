@@ -21,20 +21,18 @@ export const HarborInspectorView: React.FC<HarborInspectorViewProps> = ({
   const fileEntries = useMemo(() => {
     if (!activeTask) return [];
     const hf = activeTask.harbor_files;
-    const entries: { path: string; content: string }[] = [
+    return [
       { path: 'instruction.md', content: hf['instruction.md'] },
       { path: 'task.toml', content: hf['task.toml'] },
       { path: 'environment/Dockerfile', content: hf['environment/Dockerfile'] },
       { path: 'solution/solve.sh', content: hf['solution/solve.sh'] },
-      ...Object.entries(hf.referenceFiles).map(([rel, code]) => ({
-        path: `solution/reference/${rel}`,
-        content: code,
-      })),
+      { path: 'solution/solution.patch', content: hf['solution/solution.patch'] },
       { path: 'tests/test.sh', content: hf['tests/test.sh'] },
-      { path: 'tests/feature_test.py', content: hf['tests/feature_test.py'] },
-      { path: 'validation_report.json', content: hf['validation_report.json'] },
+      { path: hf.feature_test_path, content: hf.feature_test_code },
+      { path: 'tests/fail_to_pass.json', content: hf['tests/fail_to_pass.json'] },
+      { path: 'tests/pass_to_pass.json', content: hf['tests/pass_to_pass.json'] },
+      { path: 'tests/compute_reward.py', content: hf['tests/compute_reward.py'] },
     ];
-    return entries;
   }, [activeTask]);
 
   const [selectedFile, setSelectedFile] = useState<string>('instruction.md');
@@ -146,7 +144,7 @@ export const HarborInspectorView: React.FC<HarborInspectorViewProps> = ({
             Dual-Trial Docker Validation Verdict
           </h3>
           <p className="text-xs text-slate-500 mt-0.5 pb-4 border-b border-slate-100">
-            Image <span className="font-mono">{activeTask.validation_report.docker_image}</span> · Individual file copy via <span className="font-mono">solve.sh</span>.
+            Image <span className="font-mono">{activeTask.validation_report.docker_image}</span> · Patch applied via <span className="font-mono">cd /app && git apply /solution/solution.patch</span>.
           </p>
 
           <div className="mt-4 grid grid-cols-3 gap-4 pb-5 border-b border-slate-100 text-xs">
@@ -191,7 +189,7 @@ export const HarborInspectorView: React.FC<HarborInspectorViewProps> = ({
           <div className="mt-4 space-y-3 text-xs">
             <div>
               <div className="flex items-center justify-between font-medium text-slate-800">
-                <span>Oracle Trial (Reference Applied)</span>
+                <span>Oracle Trial (solution.patch Applied)</span>
                 <span className="font-mono tabular-nums text-slate-600">
                   reward={activeTask.validation_report.oracle_trial.reward} ·{' '}
                   {activeTask.validation_report.oracle_trial.passed_tests} passed /{' '}
@@ -204,7 +202,7 @@ export const HarborInspectorView: React.FC<HarborInspectorViewProps> = ({
             </div>
             <div>
               <div className="flex items-center justify-between font-medium text-slate-800">
-                <span>Baseline Trial (Untouched Commit)</span>
+                <span>Baseline Trial (Pinned pallets/click Commit)</span>
                 <span className="font-mono tabular-nums text-slate-600">
                   reward={activeTask.validation_report.baseline_trial.reward} ·{' '}
                   {activeTask.validation_report.baseline_trial.passed_tests} passed /{' '}
@@ -219,11 +217,11 @@ export const HarborInspectorView: React.FC<HarborInspectorViewProps> = ({
         </section>
       </div>
 
-      {/* Harbor Task Directory Contract Viewer */}
+      {/* Harbor 0.25.x Task Directory Contract Viewer (exact 10 files) */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
           <div className="text-sm font-semibold text-slate-900">
-            Harbor Task Layout ({activeTask.feature_id}/)
+            Harbor 0.25.x Task Layout ({activeTask.feature_id}/ — {fileEntries.length} files)
           </div>
           <button
             type="button"

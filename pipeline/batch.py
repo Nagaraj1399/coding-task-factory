@@ -11,10 +11,11 @@ from ictf_config import PipelineConfig
 import reference_solver
 import scaffolder
 import task_ideator
+from task_ideator import TaskScopeError
 
 
 class VariationExhaustedError(Exception):
-    """Raised when ideation repeatedly emits duplicate varies_axis values."""
+    """Raised when ideation repeatedly emits duplicate varies_axis values or out-of-scope tasks."""
 
 
 class DockerUnavailableError(Exception):
@@ -78,6 +79,17 @@ def ensure_docker_available() -> None:
         )
 
 
+def _pass_to_pass_from_summary(summary) -> list[str] | None:
+    existing = getattr(summary, "existing_tests", None)
+    if not isinstance(existing, dict) or not existing:
+        return None
+    node_ids: list[str] = []
+    for rel_path, names in sorted(existing.items()):
+        for name in names:
+            node_ids.append(f"{rel_path}::{name}")
+    return node_ids
+
+
 def _scaffold_atomic(
     spec: dict,
     commit_sha: str,
@@ -85,6 +97,9 @@ def _scaffold_atomic(
     out_root: Path,
     reference_files: dict[str, str],
     feature_test_code: str,
+    config: PipelineConfig,
+    repo_name: str | None = None,
+    pass_to_pass: list[str] | None = None,
 ) -> Path:
     feature_id = spec["feature_id"]
     target = out_root / feature_id
@@ -97,6 +112,13 @@ def _scaffold_atomic(
             reference_files=reference_files,
             feature_test_code=feature_test_code,
             human_corrections=None,
+            repo_name=repo_name,
+            repo_url=config.repo_url,
+            license_name=config.license,
+            language=config.language,
+            test_command=config.test_command,
+            test_dir=config.test_dir,
+            pass_to_pass=pass_to_pass,
         )
         staged_path = Path(staged_task)
         if staged_path.exists():
@@ -118,13 +140,20 @@ def run_batch(config: PipelineConfig) -> BatchResult:
 
     used_axes = list(getattr(summary, "used_axes", []))
     seen_normalized = {_normalize_axis(ax) for ax in used_axes}
+    pass_to_pass = _pass_to_pass_from_summary(summary)
+    repo_name = getattr(summary, "repo_name", "") or None
     outcomes: list[TaskOutcome] = []
 
     for _ in range(config.task_count):
         spec = None
         last_axis = ""
+        last_scope_err: str | None = None
         for _attempt in range(config.max_ideation_retries):
-            candidate = task_ideator.propose_task(summary, used_axes)
+            try:
+                candidate = task_ideator.propose_task(summary, used_axes)
+            except TaskScopeError as exc:
+                last_scope_err = str(exc)
+                continue
             axis = str(candidate.get("varies_axis", ""))
             norm = _normalize_axis(axis)
             last_axis = axis
@@ -135,6 +164,10 @@ def run_batch(config: PipelineConfig) -> BatchResult:
                 break
 
         if spec is None:
+            if last_scope_err and not last_axis:
+                raise VariationExhaustedError(
+                    f"Ideation exhausted {config.max_ideation_retries} retries due to scope violations: {last_scope_err}"
+                )
             raise VariationExhaustedError(
                 f"Ideation exhausted {config.max_ideation_retries} retries with repeated axis '{last_axis}'."
             )
@@ -147,11 +180,14 @@ def run_batch(config: PipelineConfig) -> BatchResult:
 
         task_dir = _scaffold_atomic(
             spec=spec,
-            commit_sha=getattr(summary, "commit_sha", "HEAD"),
+            commit_sha=config.base_commit,
             base_repo_dir=config.repo_root,
             out_root=out_root,
             reference_files=ref_attempt.files,
             feature_test_code=ref_attempt.feature_test_code,
+            config=config,
+            repo_name=repo_name,
+            pass_to_pass=pass_to_pass,
         )
 
         outcomes.append(

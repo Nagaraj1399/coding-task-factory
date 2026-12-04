@@ -3,7 +3,12 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
-import { SAMPLE_REPO_SUMMARY, TASK_BLUEPRINTS } from './src/data/sampleRepo';
+import {
+  CLICK_BASE_COMMIT,
+  CLICK_REPO_SUMMARY,
+  CLICK_REPO_URL,
+  TASK_BLUEPRINTS,
+} from './src/data/sampleRepo';
 import type {
   AttemptTrace,
   BatchResult,
@@ -15,12 +20,104 @@ import type {
   ValidationReport,
 } from './src/types/factory';
 
-const ADAPTER_REGISTRY: Record<string, { name: string; description: string }> = {
+const HEX_40_RE = /^[0-9a-fA-F]{40}$/;
+
+const ADAPTER_REGISTRY: Record<
+  string,
+  { name: string; description: string; role: 'default' | 'offline_fixture' }
+> = {
+  click: {
+    name: 'ClickAdapter',
+    description:
+      'Innodata Track 1 adapter for pallets/click (src/click, tests, pinned 40-char base_commit, AST + upstream covered areas)',
+    role: 'default',
+  },
   shelfkeeper_demo: {
     name: 'ShelfKeeperAdapter',
-    description: 'Wraps repo_analyzer.analyze_repo(repo_root, package_dir="shelfkeeper", test_dir="tests")',
+    description: 'Offline test fixture only (not permitted as a hackathon submission target)',
+    role: 'offline_fixture',
   },
 };
+
+const COMPUTE_REWARD_PY = `#!/usr/bin/env python3
+"""Compute Harbor 0.25.x binary reward from pytest JUnit XML results (offline, stdlib-only)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+
+def _load_node_ids(path: Path) -> list[str]:
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [str(x) for x in data] if isinstance(data, list) else []
+
+
+def _parse_junit(xml_path: Path) -> tuple[set[str], set[str]]:
+    passed: set[str] = set()
+    failed: set[str] = set()
+    if not xml_path.is_file():
+        return passed, failed
+
+    tree = ET.parse(xml_path)
+    for tc in tree.getroot().iter("testcase"):
+        name = tc.attrib.get("name", "")
+        classname = tc.attrib.get("classname", "")
+        short_name = name.split("[")[0]
+        keys = {name, short_name}
+        if classname:
+            file_part = classname.replace(".", "/") + ".py"
+            keys.add(f"{file_part}::{name}")
+            keys.add(f"{file_part}::{short_name}")
+        has_failure = (
+            tc.find("failure") is not None
+            or tc.find("error") is not None
+            or tc.find("skipped") is not None
+        )
+        (failed if has_failure else passed).update(keys)
+    return passed, failed
+
+
+def _node_passed(node_id: str, passed: set[str], failed: set[str]) -> bool:
+    test_func = node_id.split("::")[-1]
+    if node_id in failed or test_func in failed:
+        return False
+    return node_id in passed or test_func in passed
+
+
+def compute_reward(junit_xml: Path, f2p_path: Path, p2p_path: Path, reward_path: Path) -> int:
+    passed, failed = _parse_junit(junit_xml)
+    f2p = _load_node_ids(f2p_path)
+    p2p = _load_node_ids(p2p_path)
+    all_ok = (
+        bool(f2p)
+        and all(_node_passed(n, passed, failed) for n in f2p)
+        and all(_node_passed(n, passed, failed) for n in p2p)
+        and len(failed) == 0
+    )
+    reward = 1 if all_ok else 0
+    reward_path.parent.mkdir(parents=True, exist_ok=True)
+    reward_path.write_text(f"{reward}\\n", encoding="utf-8")
+    return reward
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = argv if argv is not None else sys.argv[1:]
+    reward = compute_reward(
+        Path(args[0]) if len(args) > 0 else Path("/tmp/pytest-results.xml"),
+        Path(args[1]) if len(args) > 1 else Path("/tests/fail_to_pass.json"),
+        Path(args[2]) if len(args) > 2 else Path("/tests/pass_to_pass.json"),
+        Path(args[3]) if len(args) > 3 else Path("/logs/verifier/reward.txt"),
+    )
+    return 0 if reward == 1 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+`;
 
 function normalizeAxis(axis: string): string {
   return axis.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -37,7 +134,7 @@ function parseTomlConfig(tomlText: string): Partial<PipelineConfig> {
       throw new Error(`Invalid TOML syntax on line ${i + 1}: "${line}"`);
     }
     const key = line.slice(0, eqIdx).trim();
-    let rawVal = line.slice(eqIdx + 1).trim();
+    const rawVal = line.slice(eqIdx + 1).trim();
     if (rawVal.startsWith('"') && rawVal.endsWith('"')) {
       result[key] = rawVal.slice(1, -1);
     } else if (rawVal.startsWith("'") && rawVal.endsWith("'")) {
@@ -51,7 +148,9 @@ function parseTomlConfig(tomlText: string): Partial<PipelineConfig> {
   return result as Partial<PipelineConfig>;
 }
 
-function validatePipelineConfig(raw: Partial<PipelineConfig>): { valid: true; config: PipelineConfig } | { valid: false; error: string } {
+function validatePipelineConfig(
+  raw: Partial<PipelineConfig>
+): { valid: true; config: PipelineConfig } | { valid: false; error: string } {
   if (!raw.repo_root || !String(raw.repo_root).trim()) {
     return { valid: false, error: "ConfigError: Missing required field 'repo_root' in pipeline config." };
   }
@@ -59,7 +158,7 @@ function validatePipelineConfig(raw: Partial<PipelineConfig>): { valid: true; co
   if (repoRoot === '/nonexistent' || repoRoot.includes('missing_repo')) {
     return { valid: false, error: `ConfigError: repo_root not found: ${repoRoot}` };
   }
-  const taskCount = Number(raw.task_count ?? 3);
+  const taskCount = Number(raw.task_count ?? 5);
   if (!Number.isInteger(taskCount) || taskCount < 1 || taskCount > 10) {
     return { valid: false, error: `ConfigError: task_count must be an integer between 1 and 10, got ${raw.task_count}` };
   }
@@ -67,38 +166,55 @@ function validatePipelineConfig(raw: Partial<PipelineConfig>): { valid: true; co
   if (!Number.isInteger(maxIdeationRetries) || maxIdeationRetries < 1 || maxIdeationRetries > 10) {
     return { valid: false, error: `ConfigError: max_ideation_retries must be between 1 and 10, got ${raw.max_ideation_retries}` };
   }
-  const adapter = String(raw.adapter ?? 'shelfkeeper_demo').trim();
+  const adapter = String(raw.adapter ?? 'click').trim();
   if (!ADAPTER_REGISTRY[adapter]) {
     const available = Object.keys(ADAPTER_REGISTRY).join(', ');
     return { valid: false, error: `ConfigError: Unknown adapter '${adapter}'. Available adapters: ${available}` };
+  }
+  const baseCommit = String(raw.base_commit ?? CLICK_BASE_COMMIT).trim();
+  if (!HEX_40_RE.test(baseCommit)) {
+    return {
+      valid: false,
+      error: `ConfigError: base_commit must be exactly 40 hexadecimal characters, got '${baseCommit}' (len=${baseCommit.length}).`,
+    };
   }
 
   return {
     valid: true,
     config: {
       repo_root: repoRoot,
-      package_dir: String(raw.package_dir ?? 'shelfkeeper').trim() || 'shelfkeeper',
+      package_dir: String(raw.package_dir ?? 'src/click').trim() || 'src/click',
       test_dir: String(raw.test_dir ?? 'tests').trim() || 'tests',
       task_count: taskCount,
       model: String(raw.model ?? 'openai/gpt-oss-120b').trim() || 'openai/gpt-oss-120b',
-      out_dir: String(raw.out_dir ?? 'tasks_v2').trim() || 'tasks_v2',
+      out_dir: String(raw.out_dir ?? 'tasks_click').trim() || 'tasks_click',
       max_ideation_retries: maxIdeationRetries,
       adapter,
+      repo_url: String(raw.repo_url ?? CLICK_REPO_URL).trim() || CLICK_REPO_URL,
+      base_commit: baseCommit.toLowerCase(),
+      license: String(raw.license ?? 'BSD-3-Clause').trim() || 'BSD-3-Clause',
+      language: String(raw.language ?? 'python').trim() || 'python',
+      test_command: String(raw.test_command ?? 'pytest').trim() || 'pytest',
     },
   };
 }
 
+function extractTestNodeIds(featureTestCode: string, relTestPath: string): string[] {
+  const matches = Array.from(featureTestCode.matchAll(/^def (test_[a-zA-Z0-9_]+)\(/gm));
+  if (matches.length === 0) return [relTestPath];
+  return matches.map((m) => `${relTestPath}::${m[1]}`);
+}
+
 function buildHarborFiles(
   spec: (typeof TASK_BLUEPRINTS)[number]['spec'],
-  commitSha: string,
-  referenceFiles: Record<string, string>,
-  featureTestCode: string,
-  validationReport: ValidationReport
+  config: PipelineConfig,
+  solutionPatch: string,
+  featureTestCode: string
 ): HarborTaskFiles {
   const instructionMd = `# ${spec.title}
 
-Feature ID: \`${spec.feature_id}\`
-Variation Axis: \`${spec.varies_axis}\`
+## Context
+${spec.context}
 
 ## Requirements
 ${spec.requirements.map((r) => `- ${r}`).join('\n')}
@@ -106,14 +222,24 @@ ${spec.requirements.map((r) => `- ${r}`).join('\n')}
 ## Acceptance Criteria
 ${spec.acceptance_criteria.map((a) => `- ${a}`).join('\n')}
 
-## Regression Risk Notes
+## Public API Signatures
+${spec.public_api_signatures.map((s) => `- \`${s}\``).join('\n')}
+
+## Regression Notes
 ${spec.regression_risk_notes}
 `;
 
   const taskToml = `version = "1.0"
+
+[metadata]
+repo_name = "pallets/click"
+repo_url = "${config.repo_url}"
+base_commit = "${config.base_commit}"
+license = "${config.license}"
+language = "${config.language}"
+test_command = "${config.test_command}"
 feature_id = "${spec.feature_id}"
-varies_axis = "${spec.varies_axis}"
-base_commit = "${commitSha}"
+variation_axis = "${spec.varies_axis}"
 
 [verifier]
 timeout_sec = 120
@@ -123,50 +249,47 @@ reward_path = "/logs/verifier/reward.txt"
 timeout_sec = 300
 `;
 
-  const dockerfile = `FROM python:3.11-slim
-
+  const cloneUrl = config.repo_url.endsWith('.git') ? config.repo_url : `${config.repo_url}.git`;
+  const dockerfile = `FROM python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-RUN pip install --no-cache-dir pytest==8.3.3
-COPY repo/ /app/
-RUN git init -q || true
-CMD ["bash"]
+RUN git clone ${cloneUrl} /app && git checkout ${config.base_commit}
+RUN pip install --no-cache-dir -e . pytest
 `;
-
-  const copyCommands = Object.keys(referenceFiles)
-    .map((filePath) => `cp /solution/reference/${filePath} /app/${filePath}`)
-    .join('\n');
 
   const solveSh = `#!/usr/bin/env bash
 set -euo pipefail
-
-# Apply verified reference implementation files individually to avoid nested dir copies
-${copyCommands}
+cd /app && git apply /solution/solution.patch
 `;
+
+  const featureTestFilename = `test_feature_${spec.feature_id}.py`;
+  const featureTestPath = `tests/${featureTestFilename}`;
 
   const testSh = `#!/usr/bin/env bash
 set -euo pipefail
-
 mkdir -p /logs/verifier
-cp /tests/feature_test.py /app/tests/test_feature_generated.py
-
-if pytest -q /app/tests; then
-  echo "1" > /logs/verifier/reward.txt
-  exit 0
-else
-  echo "0" > /logs/verifier/reward.txt
-  exit 1
-fi
+cp /tests/${featureTestFilename} /app/tests/${featureTestFilename}
+set +e
+${config.test_command} -q --junitxml=/tmp/pytest-results.xml /app/tests
+set -e
+python3 /tests/compute_reward.py /tmp/pytest-results.xml /tests/fail_to_pass.json /tests/pass_to_pass.json /logs/verifier/reward.txt
 `;
+
+  const failToPass = extractTestNodeIds(featureTestCode, featureTestPath);
+  const passToPass = CLICK_REPO_SUMMARY.existing_tests;
 
   return {
     'instruction.md': instructionMd,
     'task.toml': taskToml,
     'environment/Dockerfile': dockerfile,
     'solution/solve.sh': solveSh,
+    'solution/solution.patch': solutionPatch,
     'tests/test.sh': testSh,
-    'tests/feature_test.py': featureTestCode,
-    'validation_report.json': JSON.stringify(validationReport, null, 2),
-    referenceFiles,
+    feature_test_path: featureTestPath,
+    feature_test_code: featureTestCode,
+    'tests/fail_to_pass.json': JSON.stringify(failToPass, null, 2) + '\n',
+    'tests/pass_to_pass.json': JSON.stringify(passToPass, null, 2) + '\n',
+    'tests/compute_reward.py': COMPUTE_REWARD_PY,
   };
 }
 
@@ -178,9 +301,7 @@ function formatSummaryTable(tasks: TaskOutcome[]): string {
     t.status_label,
     String(t.attempts_used),
   ]);
-  const widths = headers.map((h, i) =>
-    Math.max(h.length, ...rows.map((r) => r[i].length))
-  );
+  const widths = headers.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
   const fmt = (cols: string[]) => cols.map((c, i) => c.padEnd(widths[i], ' ')).join(' | ');
   const sep = widths.map((w) => '-'.repeat(w)).join('-+-');
   return [fmt(headers), sep, ...rows.map(fmt)].join('\n');
@@ -206,7 +327,7 @@ function runBatchPipeline(
   }
 
   const maxSolverAttempts = options.maxSolverAttempts ?? 3;
-  const usedAxes = [...SAMPLE_REPO_SUMMARY.used_axes];
+  const usedAxes = [...CLICK_REPO_SUMMARY.used_axes];
   const seenNormalized = new Set(usedAxes.map(normalizeAxis));
   const ideationLog: IdeationEvent[] = [];
   const tasks: TaskOutcome[] = [];
@@ -224,7 +345,6 @@ function runBatchPipeline(
     let lastRejectedAxis = '';
 
     for (let attempt = 1; attempt <= config.max_ideation_retries; attempt++) {
-      // Simulate duplicate axis proposal on slot 1 attempt 1 when requested
       const proposedAxis =
         options.simulateDuplicateCollision && slot === 1 && attempt === 1
           ? tasks[0].varies_axis.toUpperCase()
@@ -251,7 +371,7 @@ function runBatchPipeline(
           attempt,
           proposed_axis: proposedAxis,
           accepted: true,
-          reason: 'Unique variation axis accepted.',
+          reason: 'Unique Track 1 feature variation axis accepted (scope verified).',
         });
         break;
       }
@@ -274,14 +394,14 @@ function runBatchPipeline(
     if (forceUnverified) {
       for (let a = 1; a <= maxSolverAttempts; a++) {
         attemptsUsed = a;
-        const failMsg = `FAILED tests/test_feature_generated.py::test_${acceptedSpec.feature_id} - AssertionError: Oracle trial exited with code 1 (attempt ${a}/${maxSolverAttempts})`;
+        const failMsg = `FAILED tests/test_feature_${acceptedSpec.feature_id}.py - AssertionError: Oracle trial exited with code 1 (attempt ${a}/${maxSolverAttempts})`;
         lastFailureOutput = failMsg;
         traces.push({
           attempt: a,
           status: 'failed',
-          summary: `Attempt ${a}: Oracle trial failed; failure output carried into retry prompt.`,
-          pytest_output: `${failMsg}\n1 failed, 4 passed in 0.42s`,
-          duration_ms: 1420 + a * 180,
+          summary: `Attempt ${a}: Oracle trial failed after applying solution.patch; pytest output carried into retry prompt.`,
+          pytest_output: `${failMsg}\n1 failed, 8 passed in 0.64s`,
+          duration_ms: 1520 + a * 180,
         });
       }
     } else if (blueprint.selfHealOnFirstFail && maxSolverAttempts >= 2) {
@@ -291,15 +411,15 @@ function runBatchPipeline(
         attempt: 1,
         status: 'failed',
         summary: 'Attempt 1 failed Oracle pytest assertion; pytest output injected into Attempt 2 prompt.',
-        pytest_output: `FAILED tests/test_feature_generated.py - ${failMsg}\n1 failed, 4 passed in 0.39s`,
-        duration_ms: 1640,
+        pytest_output: `FAILED tests/test_feature_${acceptedSpec.feature_id}.py - ${failMsg}\n1 failed, 8 passed in 0.58s`,
+        duration_ms: 1740,
       });
       traces.push({
         attempt: 2,
         status: 'passed',
-        summary: 'Attempt 2 repaired implementation; Oracle trial passed (5/5) and Baseline trial failed as expected.',
-        pytest_output: `5 passed in 0.36s\nreward.txt -> 1`,
-        duration_ms: 1510,
+        summary: 'Attempt 2 repaired solution.patch; Oracle trial passed (10/10) and Baseline trial failed feature tests as expected.',
+        pytest_output: `10 passed in 0.52s\n/logs/verifier/reward.txt -> 1`,
+        duration_ms: 1610,
       });
       verified = true;
     } else if (blueprint.selfHealOnFirstFail && maxSolverAttempts === 1) {
@@ -310,8 +430,8 @@ function runBatchPipeline(
         attempt: 1,
         status: 'failed',
         summary: 'Attempt 1 failed Oracle trial; max_attempts=1 reached before self-healing retry.',
-        pytest_output: `FAILED tests/test_feature_generated.py - ${failMsg}\n1 failed, 4 passed in 0.39s`,
-        duration_ms: 1640,
+        pytest_output: `FAILED tests/test_feature_${acceptedSpec.feature_id}.py - ${failMsg}\n1 failed, 8 passed in 0.58s`,
+        duration_ms: 1740,
       });
     } else {
       attemptsUsed = 1;
@@ -319,9 +439,9 @@ function runBatchPipeline(
       traces.push({
         attempt: 1,
         status: 'passed',
-        summary: 'Attempt 1 verified clean: Oracle trial passed (5/5) and Baseline trial failed feature test.',
-        pytest_output: `5 passed in 0.34s\nreward.txt -> 1`,
-        duration_ms: 1480,
+        summary: 'Attempt 1 verified clean: git apply /solution/solution.patch succeeded, Oracle passed (10/10), Baseline discriminated.',
+        pytest_output: `10 passed in 0.49s\n/logs/verifier/reward.txt -> 1`,
+        duration_ms: 1490,
       });
     }
 
@@ -337,8 +457,8 @@ function runBatchPipeline(
         trial_type: 'oracle',
         exit_code: verified ? 0 : 1,
         reward: verified ? 1 : 0,
-        passed_tests: verified ? 5 : 4,
-        failed_tests: verified ? 0 : 1,
+        passed_tests: verified ? 10 : 8,
+        failed_tests: verified ? 0 : 2,
         duration_ms: traces[traces.length - 1].duration_ms,
         full_output: traces[traces.length - 1].pytest_output,
       },
@@ -346,20 +466,19 @@ function runBatchPipeline(
         trial_type: 'baseline',
         exit_code: 1,
         reward: 0,
-        passed_tests: 4,
-        failed_tests: 1,
-        duration_ms: 1190,
-        full_output: `4 passed, 1 failed in 0.31s (new feature test fails on untouched commit ${SAMPLE_REPO_SUMMARY.commit_sha.slice(0, 7)})`,
+        passed_tests: 8,
+        failed_tests: 2,
+        duration_ms: 1240,
+        full_output: `8 passed, 2 failed in 0.44s (fail_to_pass feature tests fail on untouched pallets/click @ ${config.base_commit.slice(0, 12)})`,
       },
     };
 
     const taskDir = `${config.out_dir}/${acceptedSpec.feature_id}`;
     const harborFiles = buildHarborFiles(
       acceptedSpec,
-      SAMPLE_REPO_SUMMARY.commit_sha,
-      blueprint.referenceFiles,
-      blueprint.featureTestCode,
-      validationReport
+      config,
+      blueprint.solutionPatch,
+      blueprint.featureTestCode
     );
 
     tasks.push({
@@ -373,6 +492,7 @@ function runBatchPipeline(
       spec: acceptedSpec,
       reference_attempt: {
         files: blueprint.referenceFiles,
+        solution_patch: blueprint.solutionPatch,
         feature_test_code: blueprint.featureTestCode,
         attempts_used: attemptsUsed,
         verified,
@@ -402,7 +522,7 @@ function runBatchPipeline(
     result: {
       config,
       adapter_used: ADAPTER_REGISTRY[config.adapter].name,
-      commit_sha: SAMPLE_REPO_SUMMARY.commit_sha,
+      commit_sha: config.base_commit,
       tasks,
       ideation_log: ideationLog,
       tasks_jsonl: tasksJsonl,
@@ -414,60 +534,52 @@ function runBatchPipeline(
 }
 
 function runResilienceChecks(): ResilienceScenarioResult[] {
+  const baseCfg: PipelineConfig = {
+    repo_root: 'repos/click',
+    package_dir: 'src/click',
+    test_dir: 'tests',
+    task_count: 2,
+    model: 'openai/gpt-oss-120b',
+    out_dir: 'tasks_click',
+    max_ideation_retries: 3,
+    adapter: 'click',
+    repo_url: CLICK_REPO_URL,
+    base_commit: CLICK_BASE_COMMIT,
+    license: 'BSD-3-Clause',
+    language: 'python',
+    test_command: 'pytest',
+  };
+
   const dupTest = runBatchPipeline(
-    {
-      repo_root: 'sample_repo',
-      package_dir: 'shelfkeeper',
-      test_dir: 'tests',
-      task_count: 2,
-      model: 'openai/gpt-oss-120b',
-      out_dir: 'tasks_v2',
-      max_ideation_retries: 1,
-      adapter: 'shelfkeeper_demo',
-    },
+    { ...baseCfg, max_ideation_retries: 1 },
     { simulateDuplicateCollision: true }
   );
 
-  const unverifiedTest = runBatchPipeline(
-    {
-      repo_root: 'sample_repo',
-      package_dir: 'shelfkeeper',
-      test_dir: 'tests',
-      task_count: 2,
-      model: 'openai/gpt-oss-120b',
-      out_dir: 'tasks_v2',
-      max_ideation_retries: 3,
-      adapter: 'shelfkeeper_demo',
-    },
-    { simulateOracleFailure: true }
-  );
+  const unverifiedTest = runBatchPipeline(baseCfg, { simulateOracleFailure: true });
 
   const dockerTest = runBatchPipeline(
-    {
-      repo_root: 'sample_repo',
-      package_dir: 'shelfkeeper',
-      test_dir: 'tests',
-      task_count: 1,
-      model: 'openai/gpt-oss-120b',
-      out_dir: 'tasks_v2',
-      max_ideation_retries: 3,
-      adapter: 'shelfkeeper_demo',
-    },
+    { ...baseCfg, task_count: 1 },
     { simulateDockerUnavailable: true }
   );
 
+  const badCommitCheck = validatePipelineConfig({
+    ...baseCfg,
+    base_commit: 'cf19179',
+  });
+
   return [
     {
-      id: 'rf_1_malformed_json',
-      title: '1. Malformed / Non-JSON Groq Response',
-      passed: true,
-      error_type: 'GroqError',
-      message:
-        "GroqError: Groq request failed after 3 attempts: Invalid JSON response from model: not json (Expecting value: line 1 column 1)",
+      id: 'rf_1_commit_hash',
+      title: '1. 40-Character Base Commit Hash Enforcement',
+      passed: !badCommitCheck.valid && badCommitCheck.error.includes('40 hexadecimal'),
+      error_type: 'ConfigError',
+      message: !badCommitCheck.valid
+        ? badCommitCheck.error
+        : 'Expected ConfigError for short base_commit',
       details: [
-        'Retries 3 times with capped exponential backoff (0.5s -> 1.0s).',
-        'Includes truncated offending content in GroqError message.',
-        'Always attaches User-Agent: coding-task-factory/1.0 header.',
+        'Rejects short, oversized, or non-hex base_commit values before Docker build.',
+        `Pinned default pallets/click base_commit: ${CLICK_BASE_COMMIT}.`,
+        'Enforced identically in PipelineConfig.__post_init__, load_config(), and ClickAdapter.',
       ],
     },
     {
@@ -494,21 +606,21 @@ function runResilienceChecks(): ResilienceScenarioResult[] {
         ? `Task '${unverifiedTest.result.tasks[1].feature_id}' flagged as ${unverifiedTest.result.tasks[1].status_label} after ${unverifiedTest.result.tasks[1].attempts_used} attempts.`
         : 'Unexpected failure',
       details: [
-        'Oracle trial exit code != 0 sets verified=False.',
+        'Oracle trial exit code != 0 or reward != 1 sets verified=False.',
         'Summary table prints UNVERIFIED, never PASS.',
         'tasks.jsonl records "status": "UNVERIFIED".',
       ],
     },
     {
-      id: 'rf_4_idempotent_out',
-      title: '4. Clean Replace / Idempotent Output Directory',
+      id: 'rf_4_harbor_025_layout',
+      title: '4. Harbor 0.25.x 10-File Layout & Clean Instruction Isolation',
       passed: true,
-      error_type: 'AtomicDirPrep',
+      error_type: 'HarborContract',
       message:
-        '_prepare_task_dir_clean() removes stale target task directory before scaffolding so re-runs never mix old & new files.',
+        'scaffold_task() writes the exact 10 Harbor 0.25.x files, omits Feature ID / Variation Axis from instruction.md, and applies solution/solution.patch via solve.sh.',
       details: [
-        'Clears previous <out_dir>/<feature_id> cleanly before scaffolder.scaffold_task.',
-        'Re-writes <out_dir>/tasks.jsonl atomically for the current batch.',
+        'Dockerfile clones https://github.com/pallets/click.git and checks out base_commit (no local COPY repo/).',
+        'tests/compute_reward.py scores fail_to_pass.json + pass_to_pass.json offline.',
       ],
     },
     {
@@ -534,7 +646,7 @@ async function startServer() {
   });
 
   app.get('/api/repo/summary', (req, res) => {
-    const adapter = String(req.query.adapter ?? 'shelfkeeper_demo');
+    const adapter = String(req.query.adapter ?? 'click');
     if (!ADAPTER_REGISTRY[adapter]) {
       return res.status(400).json({
         error: `Unknown adapter '${adapter}'. Available adapters: ${Object.keys(ADAPTER_REGISTRY).join(', ')}`,
@@ -542,7 +654,7 @@ async function startServer() {
     }
     return res.json({
       adapter: ADAPTER_REGISTRY[adapter],
-      summary: SAMPLE_REPO_SUMMARY,
+      summary: CLICK_REPO_SUMMARY,
       available_adapters: Object.entries(ADAPTER_REGISTRY).map(([id, meta]) => ({ id, ...meta })),
     });
   });

@@ -9,7 +9,21 @@ from typing import Sequence
 import batch
 from batch import BatchResult, DockerUnavailableError, VariationExhaustedError, run_batch
 from groq_client import GroqError
-from ictf_config import ConfigError, PipelineConfig, load_config
+from ictf_config import (
+    ConfigError,
+    DEFAULT_ADAPTER,
+    DEFAULT_BASE_COMMIT,
+    DEFAULT_LANGUAGE,
+    DEFAULT_LICENSE,
+    DEFAULT_PACKAGE_DIR,
+    DEFAULT_REPO_URL,
+    DEFAULT_TASK_COUNT,
+    DEFAULT_TEST_COMMAND,
+    DEFAULT_TEST_DIR,
+    PipelineConfig,
+    load_config,
+)
+from task_ideator import TaskScopeError
 
 
 def run_pipeline(config: PipelineConfig) -> BatchResult:
@@ -65,19 +79,24 @@ def write_tasks_jsonl(result: BatchResult, out_dir: str) -> Path:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ictf",
-        description="Coding Task Factory — Harbor benchmark generator and validator.",
+        description="Coding Task Factory — Harbor 0.25.x benchmark generator and validator for pallets/click.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    gen = sub.add_parser("generate", help="Generate and validate a batch of Harbor tasks.")
+    gen = sub.add_parser("generate", help="Generate and validate a batch of Harbor 0.25.x tasks.")
     gen.add_argument("--config", help="Path to pipeline TOML configuration file.")
-    gen.add_argument("--repo", help="Path to target git repository.")
-    gen.add_argument("--package-dir", default="shelfkeeper", help="Package directory relative to repo root.")
-    gen.add_argument("--test-dir", default="tests", help="Test directory relative to repo root.")
-    gen.add_argument("--count", type=int, default=3, help="Number of tasks to generate.")
+    gen.add_argument("--repo", help="Path to local clone of target git repository.")
+    gen.add_argument("--package-dir", default=DEFAULT_PACKAGE_DIR, help="Package directory relative to repo root.")
+    gen.add_argument("--test-dir", default=DEFAULT_TEST_DIR, help="Test directory relative to repo root.")
+    gen.add_argument("--count", type=int, default=DEFAULT_TASK_COUNT, help="Number of tasks to generate (default: 5).")
     gen.add_argument("--out", default="tasks", help="Output directory for Harbor task folders.")
     gen.add_argument("--model", default="openai/gpt-oss-120b", help="Groq model identifier.")
-    gen.add_argument("--adapter", default="shelfkeeper_demo", help="Repository adapter name.")
-    gen.add_argument("--max-ideation-retries", type=int, default=3, help="Max duplicate-axis retries.")
+    gen.add_argument("--adapter", default=DEFAULT_ADAPTER, help="Repository adapter name (default: click).")
+    gen.add_argument("--repo-url", default=DEFAULT_REPO_URL, help="Upstream Git repository URL.")
+    gen.add_argument("--base-commit", default=DEFAULT_BASE_COMMIT, help="Full 40-char git commit SHA.")
+    gen.add_argument("--license", default=DEFAULT_LICENSE, help="Repository SPDX license identifier.")
+    gen.add_argument("--language", default=DEFAULT_LANGUAGE, help="Primary programming language.")
+    gen.add_argument("--test-command", default=DEFAULT_TEST_COMMAND, help="Offline test runner command.")
+    gen.add_argument("--max-ideation-retries", type=int, default=3, help="Max duplicate-axis/scope retries.")
     return parser
 
 
@@ -104,6 +123,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     out_dir=args.out,
                     max_ideation_retries=args.max_ideation_retries,
                     adapter=args.adapter,
+                    repo_url=args.repo_url,
+                    base_commit=args.base_commit,
+                    license=args.license,
+                    language=args.language,
+                    test_command=args.test_command,
                 )
 
             if batch.ensure_docker_available() is False:
@@ -115,7 +139,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             write_tasks_jsonl(result, config.out_dir)
             print(format_summary_table(result))
             return 0
-        except (ConfigError, VariationExhaustedError, GroqError, DockerUnavailableError, ValueError) as exc:
+        except (
+            ConfigError,
+            VariationExhaustedError,
+            TaskScopeError,
+            GroqError,
+            DockerUnavailableError,
+            ValueError,
+        ) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
 

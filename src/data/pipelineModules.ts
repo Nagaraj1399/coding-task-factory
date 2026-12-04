@@ -579,9 +579,24 @@ class RepoAdapter(Protocol):
 `,
   },
   {
+    path: 'pipeline/adapters/click_adapter.py',
+    taskGroup: 'Task 5: Adapter Seam',
+    description: 'Default Track 1 adapter for pallets/click with 40-char commit validation, AST summary, test inventory, and upstream covered feature areas.',
+    code: `from __future__ import annotations
+
+from ictf_config import validate_base_commit
+import repo_analyzer
+from repo_analyzer import RepoSummary
+
+CLICK_REPO_NAME = "pallets/click"
+CLICK_REPO_URL = "https://github.com/pallets/click"
+CLICK_BASE_COMMIT = "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+`,
+  },
+  {
     path: 'pipeline/adapters/shelfkeeper_demo.py',
     taskGroup: 'Task 5: Adapter Seam',
-    description: 'Default demo adapter wrapping repo_analyzer.analyze_repo for the shelfkeeper repository.',
+    description: 'Offline test fixture adapter only (not permitted as a hackathon submission target).',
     code: `from __future__ import annotations
 
 import repo_analyzer
@@ -589,30 +604,38 @@ from repo_analyzer import RepoSummary
 
 
 class ShelfKeeperAdapter:
+    """Offline test fixture adapter only (not permitted as a hackathon submission target)."""
+
+    is_offline_fixture: bool = True
+
     def summarize(self, repo_root: str) -> RepoSummary:
         return repo_analyzer.analyze_repo(
             repo_root,
             package_dir="shelfkeeper",
             test_dir="tests",
+            repo_name="shelfkeeper_demo",
         )
 `,
   },
   {
     path: 'pipeline/adapters/__init__.py',
     taskGroup: 'Task 5: Adapter Seam',
-    description: 'Adapter registry mapping config.adapter names to RepoAdapter implementations, with Day-1 Spike seam for Innodata.',
+    description: 'Adapter registry defaulting to click (pallets/click) with shelfkeeper_demo retained strictly as an offline test fixture.',
     code: `from __future__ import annotations
 
 from adapters.base import RepoAdapter
+from adapters.click_adapter import ClickAdapter
 from adapters.shelfkeeper_demo import ShelfKeeperAdapter
 
-# TODO(spike): implement once Innodata's task-interface spec is released — see STRATEGY.md
+DEFAULT_ADAPTER = "click"
+
 _ADAPTER_REGISTRY: dict[str, type[RepoAdapter]] = {
+    "click": ClickAdapter,
     "shelfkeeper_demo": ShelfKeeperAdapter,
 }
 
 
-def get_adapter(name: str) -> RepoAdapter:
+def get_adapter(name: str = DEFAULT_ADAPTER) -> RepoAdapter:
     cls = _ADAPTER_REGISTRY.get(name)
     if cls is None:
         available = ", ".join(sorted(_ADAPTER_REGISTRY))

@@ -17,6 +17,24 @@ interface BatchGeneratorViewProps {
   onInspectTask: (task: TaskOutcome) => void;
 }
 
+function serializeToml(cfg: PipelineConfig): string {
+  return [
+    `repo_root = "${cfg.repo_root}"`,
+    `package_dir = "${cfg.package_dir}"`,
+    `test_dir = "${cfg.test_dir}"`,
+    `task_count = ${cfg.task_count}`,
+    `model = "${cfg.model}"`,
+    `out_dir = "${cfg.out_dir}"`,
+    `max_ideation_retries = ${cfg.max_ideation_retries}`,
+    `adapter = "${cfg.adapter}"`,
+    `repo_url = "${cfg.repo_url}"`,
+    `base_commit = "${cfg.base_commit}"`,
+    `license = "${cfg.license}"`,
+    `language = "${cfg.language}"`,
+    `test_command = "${cfg.test_command}"`,
+  ].join('\n');
+}
+
 export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
   config,
   onChangeConfig,
@@ -27,9 +45,7 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
   onInspectTask,
 }) => {
   const [configMode, setConfigMode] = useState<'form' | 'toml'>('form');
-  const [tomlDraft, setTomlDraft] = useState<string>(
-    `repo_root = "${config.repo_root}"\npackage_dir = "${config.package_dir}"\ntest_dir = "${config.test_dir}"\ntask_count = ${config.task_count}\nmodel = "${config.model}"\nout_dir = "${config.out_dir}"\nmax_ideation_retries = ${config.max_ideation_retries}\nadapter = "${config.adapter}"`
-  );
+  const [tomlDraft, setTomlDraft] = useState<string>(() => serializeToml(config));
   const [tomlValidation, setTomlValidation] = useState<string | null>(null);
   const [maxSolverAttempts, setMaxSolverAttempts] = useState<number>(3);
   const [simulateDuplicateCollision, setSimulateDuplicateCollision] = useState<boolean>(true);
@@ -37,9 +53,7 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
   const [simulateDockerUnavailable, setSimulateDockerUnavailable] = useState<boolean>(false);
 
   const syncTomlFromConfig = (cfg: PipelineConfig) => {
-    setTomlDraft(
-      `repo_root = "${cfg.repo_root}"\npackage_dir = "${cfg.package_dir}"\ntest_dir = "${cfg.test_dir}"\ntask_count = ${cfg.task_count}\nmodel = "${cfg.model}"\nout_dir = "${cfg.out_dir}"\nmax_ideation_retries = ${cfg.max_ideation_retries}\nadapter = "${cfg.adapter}"`
-    );
+    setTomlDraft(serializeToml(cfg));
   };
 
   const handleValidateToml = async () => {
@@ -73,7 +87,7 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const cliCommandPreview = `python pipeline/cli.py generate --repo ${config.repo_root} --count ${config.task_count} --out ${config.out_dir} --model ${config.model} --adapter ${config.adapter}`;
+  const cliCommandPreview = `python pipeline/cli.py generate --repo ${config.repo_root} --adapter ${config.adapter} --count ${config.task_count} --out ${config.out_dir} --base-commit ${config.base_commit} --model ${config.model}`;
 
   return (
     <div className="space-y-6">
@@ -85,7 +99,7 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
               Pipeline Configuration & Batch Runner
             </h2>
             <p className="text-sm text-slate-500 mt-0.5">
-              Configure <span className="font-mono text-slate-700">PipelineConfig</span> flags, enforce axis variation, and trigger self-healing Harbor scaffolding.
+              Track 1 Harbor 0.25.x generator targeting <span className="font-mono text-slate-700">pallets/click</span> with pinned 40-char commit validation and enforced feature variation.
             </p>
           </div>
 
@@ -124,6 +138,26 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
         {configMode === 'form' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 pt-5">
             <label className="block">
+              <span className="block text-xs font-medium text-slate-600 mb-1.5">adapter</span>
+              <select
+                value={config.adapter}
+                onChange={(e) => {
+                  const nextAdapter = e.target.value;
+                  onChangeConfig({
+                    ...config,
+                    adapter: nextAdapter,
+                    package_dir: nextAdapter === 'click' ? 'src/click' : 'shelfkeeper',
+                    repo_root: nextAdapter === 'click' ? 'repos/click' : 'sample_repo',
+                  });
+                }}
+                className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              >
+                <option value="click">click (pallets/click — Track 1 default)</option>
+                <option value="shelfkeeper_demo">shelfkeeper_demo (offline test fixture)</option>
+              </select>
+            </label>
+
+            <label className="block">
               <span className="block text-xs font-medium text-slate-600 mb-1.5">repo_root</span>
               <input
                 type="text"
@@ -134,15 +168,13 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">adapter</span>
-              <select
-                value={config.adapter}
-                onChange={(e) => onChangeConfig({ ...config, adapter: e.target.value })}
+              <span className="block text-xs font-medium text-slate-600 mb-1.5">repo_url</span>
+              <input
+                type="text"
+                value={config.repo_url}
+                onChange={(e) => onChangeConfig({ ...config, repo_url: e.target.value })}
                 className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-              >
-                <option value="shelfkeeper_demo">shelfkeeper_demo</option>
-                <option value="innodata_real">innodata_real (unregistered spike)</option>
-              </select>
+              />
             </label>
 
             <label className="block">
@@ -150,12 +182,24 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
               <input
                 type="number"
                 min={1}
-                max={6}
+                max={10}
                 value={config.task_count}
                 onChange={(e) =>
                   onChangeConfig({ ...config, task_count: Math.max(1, Number(e.target.value) || 1) })
                 }
                 className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+            </label>
+
+            <label className="block xl:col-span-2">
+              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+                base_commit (40-char hex)
+              </span>
+              <input
+                type="text"
+                value={config.base_commit}
+                onChange={(e) => onChangeConfig({ ...config, base_commit: e.target.value })}
+                className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </label>
 
@@ -180,19 +224,22 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">max_ideation_retries</span>
+              <span className="block text-xs font-medium text-slate-600 mb-1.5">license</span>
               <input
-                type="number"
-                min={1}
-                max={6}
-                value={config.max_ideation_retries}
-                onChange={(e) =>
-                  onChangeConfig({
-                    ...config,
-                    max_ideation_retries: Math.max(1, Number(e.target.value) || 1),
-                  })
-                }
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                type="text"
+                value={config.license}
+                onChange={(e) => onChangeConfig({ ...config, license: e.target.value })}
+                className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+            </label>
+
+            <label className="block">
+              <span className="block text-xs font-medium text-slate-600 mb-1.5">test_command</span>
+              <input
+                type="text"
+                value={config.test_command}
+                onChange={(e) => onChangeConfig({ ...config, test_command: e.target.value })}
+                className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </label>
 
@@ -230,7 +277,7 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
         ) : (
           <div className="pt-5 space-y-3">
             <textarea
-              rows={8}
+              rows={13}
               value={tomlDraft}
               onChange={(e) => setTomlDraft(e.target.value)}
               spellCheck={false}
@@ -250,7 +297,7 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
                   </span>
                 ) : (
                   <span className="text-slate-500">
-                    Matches <span className="font-mono">ictf_config.load_config(path)</span> schema.
+                    Matches <span className="font-mono">ictf_config.load_config(path)</span> schema with 40-char commit check.
                   </span>
                 )}
               </div>
@@ -359,9 +406,9 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
                 <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
                   <span>Adapter: {batchResult.adapter_used}</span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono">Commit {batchResult.commit_sha.slice(0, 7)}</span>
+                  <span className="font-mono">Commit {batchResult.commit_sha.slice(0, 12)}</span>
                   <span aria-hidden="true">·</span>
-                  <span>Clean Replace Mode</span>
+                  <span>Harbor 0.25.x</span>
                 </div>
               </div>
               <button
@@ -437,10 +484,10 @@ export const BatchGeneratorView: React.FC<BatchGeneratorViewProps> = ({
           {/* Enforced Variation Audit Log */}
           <section className="bg-white border border-slate-200 rounded-xl p-6">
             <h3 className="text-base font-semibold text-slate-900">
-              Variation Guard Audit
+              Variation & Scope Audit
             </h3>
             <p className="text-xs text-slate-500 mt-0.5 pb-4 border-b border-slate-100">
-              Case-insensitive + normalized whitespace check against <span className="font-mono">used_axes</span>.
+              Case-insensitive axis guard + Track 1 scope rules (new features only, no bug fixes/exploits/network).
             </p>
 
             <div className="mt-4 space-y-3">

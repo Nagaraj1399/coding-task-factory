@@ -9,14 +9,19 @@ import { NavSection, Sidebar } from './components/Sidebar';
 import type { BatchResult, PipelineConfig, TaskOutcome } from './types/factory';
 
 const DEFAULT_CONFIG: PipelineConfig = {
-  repo_root: 'sample_repo',
-  package_dir: 'shelfkeeper',
+  repo_root: 'repos/click',
+  package_dir: 'src/click',
   test_dir: 'tests',
-  task_count: 3,
+  task_count: 5,
   model: 'openai/gpt-oss-120b',
-  out_dir: 'tasks_v2',
+  out_dir: 'tasks_click',
   max_ideation_retries: 3,
-  adapter: 'shelfkeeper_demo',
+  adapter: 'click',
+  repo_url: 'https://github.com/pallets/click',
+  base_commit: 'cf19179e8e2fd54c601378cec9e0d21bb12b6fb1',
+  license: 'BSD-3-Clause',
+  language: 'python',
+  test_command: 'pytest',
 };
 
 const SECTION_TITLES: Record<NavSection, string> = {
