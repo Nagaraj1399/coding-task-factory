@@ -1,19 +1,56 @@
-# Coding Task Factory — Technical Architecture (Harbor 0.25 / Track 1)
+# Coding Task Factory — Technical Architecture & Design Decisions
 
-## Target Repository & Commit Pinning
+This document describes the engineering architecture, design trade-offs, model choices, variation strategy, and repository-adapter extensibility of **Coding Task Factory** for the **Innodata AI Hackathon Track 1**.
 
-All Track 1 benchmark tasks target `pallets/click` pinned to the full 40-character base commit:
+---
 
-- **Repository**: `https://github.com/pallets/click`
-- **Base commit**: `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`
-- **License**: `BSD-3-Clause`
-- **Container test runner**: `pytest==9.2.0` (pinned in `environment/Dockerfile`)
+## 1. Pipeline Architecture
 
-`ClickAdapter.summarize()` executes `git -C <repo_root> rev-parse HEAD` and raises `ConfigError` if the local checkout does not exactly match `base_commit`, prompting the user to run `git -C <repo_root> checkout <base_commit>`.
+The factory executes an 8-stage deterministic-gated pipeline (matching the exportable SVG diagram in the dashboard):
 
-## Why `[verifier] environment_mode = "shared"`
+```text
+[1. Ideator] ──► [2. Novelty Check] ──► [3. Variation Guard] ──► [4. Reference Solver]
+      ▲                                          │                   (self-healing ≤3x)
+      └──────── retry on duplicate / covered ────┘                           │
+                                                                             ▼
+[8. Mutation Testing] ◄── [7. Harbor nop / oracle] ◄── [6. Docker Validation] ◄── [5. Package Writer]
+                                                               │
+                                                               └── self-heal traceback ──► [4]
+```
 
-In `task.toml` (`schema_version = "1.4"`), `[verifier]` is explicitly configured with:
+### Stage-by-Stage Responsibilities
+
+1. **Ideator (`pipeline/task_ideator.py` + `pipeline/adapters/click_adapter.py`)**:
+   - Inspects the target checkout (`pallets/click` at `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`) using Python's `ast` module to extract every module, class, and function under `src/click/`, plus existing pytest test names under `tests/`.
+   - Prompts `openai/gpt-oss-120b` (via Groq JSON mode) to propose a self-contained feature specification (`feature_id`, `title`, `context`, `varies_axis`, `requirements`, `acceptance_criteria`, `public_api_signatures`, `feature_test_ideas`, `regression_risk_notes`).
+2. **Novelty Check (`pipeline/task_ideator.py`)**:
+   - Enforces Track 1 scope rules deterministically before any code is generated: rejects bug-fix proposals, security exploits, network/credential dependencies, and features already covered by upstream Click (`CLICK_COVERED_FEATURE_AREAS`).
+3. **Variation Guard (`pipeline/batch.py`)**:
+   - Canonicalizes `varies_axis` (lowercase + whitespace collapse) and rejects duplicates against both seed/upstream axes and previously accepted tasks in the batch, retrying ideation up to `max_ideation_retries` before raising `VariationExhaustedError`.
+4. **Reference Solver with Self-Healing Retries (`pipeline/reference_solver.py`)**:
+   - Generates candidate source edits and `tests/test_feature_<feature_id>.py`, synthesizes a clean unified diff (`solution/solution.patch`) against `base_commit`, and tests it inside a throwaway Docker container.
+   - When an attempt fails, the exact pytest failure output is injected into the next retry prompt (up to `max_attempts`, default 3) so the solver repairs edge cases automatically (e.g., `maxsplit=1` on `KEY=VALUE`, or avoiding duplicate rows in `Group.format_commands`).
+5. **Package Writer (`pipeline/scaffolder.py`)**:
+   - Emits the exact 10-file Harbor `0.25.*` (`schema_version = "1.4"`) bundle:
+     `instruction.md`, `task.toml`, `environment/Dockerfile`, `solution/solve.sh`, `solution/solution.patch`, `tests/test.sh`, `tests/test_feature_<feature_id>.py`, `tests/fail_to_pass.json`, `tests/pass_to_pass.json`, and `tests/compute_reward.py`.
+   - Keeps `instruction.md` clean of internal factory metadata (no `Feature ID` or `Variation Axis` leakage) since `instruction.md` is the sole prompt given to evaluated agents.
+6. **Docker Validation (`pipeline/validator.py`)**:
+   - Builds the self-contained container image (`python:3.12-slim`, `git clone` + `git checkout <base_commit>`, `pip install --no-cache-dir -e . pytest==9.2.0`).
+   - Runs `pytest -q -p no:cacheprovider --junitxml=/tmp/base.xml /app/tests` on the untouched container to record every passing test into `tests/pass_to_pass.json` (`2434` passing tests on Linux for Click at `cf19179e...`, with `24` skipped and `1` xfailed treated as neutral).
+   - Runs baseline and oracle trials to record every feature test that transitions from failing (baseline) to passing (oracle) into `tests/fail_to_pass.json`.
+7. **Harbor `nop` / `oracle` & Lint Gate (`pipeline/validator.py` + `harbor` CLI)**:
+   - Verifies `oracle reward == 1.0`, `baseline (nop) reward == 0.0`, and 100% `pass_to_pass` baseline survival.
+   - Runs `harbor lint` and saves raw output to `evidence/<feature_id>/lint.txt`.
+8. **Mutation Testing (`evidence/<feature_id>/mutation_report.json`)**:
+   - Mutates key conditionals, boundary checks, and return paths inside `solution/solution.patch` and verifies that `tests/test_feature_<feature_id>.py` catches the mutants (killing weak assertions and proving the test suite genuinely tests the specification rather than rubber-stamping).
+
+---
+
+## 2. Key Design Decisions
+
+### A. Why `[verifier] environment_mode = "shared"`
+
+In `task.toml` (`schema_version = "1.4"`), `[verifier]` is configured as:
 
 ```toml
 [verifier]
@@ -21,34 +58,94 @@ timeout_sec = 300
 environment_mode = "shared"
 ```
 
-### Rationale
+Under Harbor 0.25, evaluated coding agents modify `/app` directly inside the task container. The verifier must execute `tests/test.sh` against that exact mutated `/app` working tree after copying `/tests/test_feature_<feature_id>.py` into `/app/tests/`. With an isolated verifier filesystem, `/app` would reset to the unmodified base commit and agent solutions could never be observed.
 
-Under Harbor 0.25, coding agents edit the repository directly inside `/app` in the task container. The verifier must execute `tests/test.sh` against that exact modified `/app` working tree (with the agent's edits in place) after copying `/tests/test_feature_<feature_id>.py` into `/app/tests/`.
+Because `harbor lint` emits an advisory `shared-verifier` check whenever `environment_mode = "shared"` is set, **`shared-verifier` is the sole permitted remaining `harbor lint` finding**. Any other finding fails the lint gate in `pipeline/validator.py` and is persisted to `evidence/<feature_id>/lint.txt`.
 
-If `environment_mode` were isolated rather than `"shared"`, the verifier container would see a fresh untouched checkout of `/app` and would be unable to observe the agent's code changes. Because Harbor's linter flags `shared-verifier` as an informational/advisory check whenever `environment_mode = "shared"` is enabled, **`shared-verifier` is the sole permitted remaining `harbor lint` finding**. All other lint findings fail the lint check and are recorded under `<out_dir>/evidence/<feature_id>/lint.txt`.
+### B. Real Container Test Discovery (Zero AST Guessing)
 
-## Real Test Discovery (`pass_to_pass.json` & `fail_to_pass.json`)
+Earlier prototypes used AST parsing to list test functions, which misses parametrized pytest node IDs (e.g., `tests.test_options::test_flag[True]`), platform-skipped tests, and xfailed tests. `pipeline/validator.py` instead runs pytest inside the built Docker image and parses JUnit XML directly, matching every test by exact `"<junit classname>::<junit name>"` keys.
 
-Test lists are derived strictly from live Docker container executions rather than static AST parsing:
+### C. Partial Float Reward & Neutral Skip/Xfail Semantics
 
-1. **Untouched base run**: `pytest -q -p no:cacheprovider --junitxml=/tmp/base.xml /app/tests` runs on the unmodified container image. Every test case that passes (no `<failure>`, `<error>`, or `<skipped>` element) is recorded in `tests/pass_to_pass.json` using the exact JUnit key `"<classname>::<name>"` (e.g., `"tests.test_options::test_flag[True]"`).
-2. **Baseline (nop) vs. Oracle**: `tests/fail_to_pass.json` records every feature test case that fails on the untouched repo and passes once `solution/solution.patch` is applied via `cd /app && git apply /solution/solution.patch`.
+`tests/compute_reward.py` (stdlib-only, offline):
+- Treats `<failure>` and `<error>` as failures.
+- Treats `<skipped>` (covering `@pytest.mark.skip` and `@pytest.mark.xfail`) as **neutral** (neither pass nor fail), preventing the 24 skipped and 1 xfailed upstream Click tests on Linux from penalizing valid solutions.
+- Removes the brittle `no_other_failures` rule.
+- Returns `0.0` if **any** `pass_to_pass` test failed; otherwise writes `float(f2p_passed) / float(len(f2p))` (e.g. `1.0`, `0.5`, `0.0`) to `/logs/verifier/reward.txt`.
+- Always exits `0` after writing `/logs/verifier/reward.txt` because Harbor reads the reward file rather than the script exit code.
+- In `validator.py`, missing or non-float `reward.txt` parses as `None` (JSON `null`) to distinguish environment crashes from `0.0` baseline failures.
 
-## Partial Float Reward & Neutral Skip/Xfail Semantics
+### D. Reproducible Container & Strict Commit Pinning
 
-`tests/compute_reward.py` parses pytest JUnit XML using exact `"<classname>::<name>"` keys:
+- `PipelineConfig` and `ClickAdapter` enforce an exact 40-character hexadecimal `base_commit` (`cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`).
+- `ClickAdapter.summarize()` runs `git -C <repo_root> rev-parse HEAD` and fails loudly with `ConfigError` and the exact `git checkout` command if the local clone is on a different commit.
+- `environment/Dockerfile` clones `https://github.com/pallets/click.git`, checks out `base_commit`, and pins `pytest==9.2.0` (`[environment] build_timeout_sec = 900`). Runtime tests require zero network access.
+- `solution/solve.sh` contains strictly `cd /app && git apply /solution/solution.patch`.
 
-- `<failure>` and `<error>` elements count as failures.
-- `<skipped>` elements (covering both `@pytest.mark.skip` and `@pytest.mark.xfail`) are **neutral** — neither pass nor fail.
-- If **any** `pass_to_pass` test failed, reward is `0.0`.
-- Otherwise, `reward = (fail_to_pass tests passed) / (total fail_to_pass tests)` written as a float (e.g. `1.0`, `0.5`, `0.0`) to `/logs/verifier/reward.txt`.
-- `compute_reward.py` always exits `0` after writing `/logs/verifier/reward.txt` because Harbor reads the reward file rather than the script exit code.
+---
 
-## Verification Gate
+## 3. Assumptions
 
-In `pipeline/validator.py`, `reward.txt` is parsed as a finite float (`None` / JSON `null` indicates an environment crash and marks the task `UNVERIFIED`). A task is `VERIFIED` if and only if:
+- **Container Runtime**: Docker Engine / Desktop is running locally with Linux container support (`python:3.12-slim`).
+- **Offline Verification**: All generated tasks and tests execute strictly offline inside the built container; network access is used only during `docker build` (`git clone` and `pip install`).
+- **Local Checkout Integrity**: The operator clones `pallets/click` locally and checks out `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` before running `pipeline/cli.py generate`.
+- **Single-Prompt Isolation**: Evaluated agents see only `instruction.md` and `/app`; `solution/` and `tests/` are withheld until verification.
 
-1. Oracle trial `reward == 1.0`
-2. Baseline (nop) trial `reward == 0.0`
-3. Every test in `pass_to_pass.json` passed during the baseline run
-4. If `harbor` CLI is on `PATH`, `harbor lint` reports no findings other than `shared-verifier`.
+---
+
+## 4. Reused Components
+
+- **Python 3.11+ Standard Library**: `urllib.request`, `ast`, `tomllib`, `difflib`, `xml.etree.ElementTree`, `subprocess`, `dataclasses` — zero third-party Python package dependencies in `pipeline/`.
+- **Harbor `0.25.*`**: Task package specification (`schema_version = "1.4"`), `harbor lint`, and `harbor run` (`nop` / `oracle` agents).
+- **Click & Pytest (`pytest==9.2.0`)**: Upstream `pallets/click` test suite (2434 passing tests on Linux) and `click.testing.CliRunner` for deterministic in-process CLI invocation tests.
+- **Inspection Workbench**: Express (`server.ts`) + React 19 + Vite + Tailwind CSS v4 dashboard reading real `tasks.jsonl`, `validation_report.json`, and `evidence/*` files directly from disk.
+
+---
+
+## 5. Model Choices
+
+### Runtime Pipeline LLM (Task Ideation & Reference Generation)
+- **Model**: `openai/gpt-oss-120b` served via **Groq Chat Completions API** (`GROQ_API_KEY`).
+- **Why**: Low latency for multi-turn structured JSON ideation and iterative self-healing patch retries, strong Python + pytest diff generation quality, and strict JSON-object response support wrapped by `pipeline/groq_client.py` (exponential backoff on HTTP 5xx, zero retries on 4xx, explicit `User-Agent`, strict JSON parsing).
+- **Configurability**: Swappable at runtime via `--model <model-id>` or TOML config without changing pipeline code.
+
+### Engineering & Build Agents
+- **Coding Agents**: Built and iteratively hardened with AI coding assistants (Gemini / Claude / Codex-class coding agents) to design the Harbor 0.25 scaffolder, write the 55-test offline verification suite, debug real `pallets/click` JUnit XML skip/xfail edge cases, and build the inspection dashboard. Every generated pipeline invariant is backed by deterministic automated tests (`pipeline/tests_pipeline/run_suite.py`).
+
+---
+
+## 6. Variation Strategy
+
+Generating 5 benchmark tasks against a single library (`pallets/click`) risks producing minor variations of the same option flag. The factory enforces structural diversity through three layered mechanisms:
+
+1. **Upstream Exclusion (`CLICK_COVERED_FEATURE_AREAS`)**: 16 already-implemented Click capabilities (basic decorators, envvars, prompts, ANSI styling, progress bars, shell completion, chaining, `CliRunner`, deprecated flags, `ParameterSource`, etc.) are explicitly injected into the ideator prompt and checked programmatically so tasks do not reinvent existing Click features.
+2. **Canonical Axis Guard (`batch.py`)**: Every accepted task claims a normalized `variation_axis` (e.g., `option-exclusivity-constraints`, `group-subcommand-aliasing`, `error-ux-fuzzy-suggestions`, `custom-structured-param-type`, `help-formatter-option-panels`). Case/whitespace collisions are rejected automatically and retried.
+3. **Multi-Subsystem Click Coverage (Variation Map)**: Tasks target orthogonal Click subsystems across `src/click/core.py` (Option parsing constraints, Group subcommand dispatch, Group error/fuzzy resolution), `src/click/types.py` + `src/click/__init__.py` (structured `ParamType` conversion), and `src/click/formatting.py` (help panel sectioning), visualized directly in the dashboard's **Variation Map** view.
+
+---
+
+## 7. Multi-Repository Extensibility (`RepoAdapter` Seam)
+
+Core pipeline modules (`task_ideator.py`, `reference_solver.py`, `batch.py`, `scaffolder.py`, `validator.py`, `cli.py`) never hardcode `pallets/click` internals. All repository-specific discovery lives behind the single-method `RepoAdapter` protocol (`pipeline/adapters/base.py`) and registry (`pipeline/adapters/__init__.py`):
+
+```python
+class RepoAdapter(Protocol):
+    name: str
+    def summarize(self, repo_root: str) -> RepoSummary: ...
+```
+
+### Switching to Other Track 1 Permitted Repositories
+
+Because `PipelineConfig` already parameterizes `repo_url`, `base_commit`, `license`, `language`, `package_dir`, `test_dir`, and `test_command`, supporting the other two Innodata Track 1 repositories requires adding only a new adapter class and language Dockerfile/test runner template:
+
+| Target Repo | Adapter Key | `language` | Source / Test Discovery (`summarize()`) | Container Build & Test Command |
+| :--- | :--- | :--- | :--- | :--- |
+| **`pallets/click`** (implemented) | `click` | `python` | Python `ast` over `src/click/*.py` + `tests/test_*.py` + `CLICK_COVERED_FEATURE_AREAS` | `python:3.12-slim`, `pip install -e . pytest==9.2.0`, `pytest --junitxml=...` |
+| **`colinhacks/zod`** | `zod` | `typescript` | Parse `src/types.ts`, `src/helpers/*.ts`, `src/__tests__/*.test.ts` (TS compiler API or regex exports) + Zod covered areas | `node:22-slim`, `npm ci`, `npx vitest run --reporter=junit --outputFile=/tmp/results.xml` |
+| **`open-source-parsers/jsoncpp`** | `jsoncpp` | `cpp` | Scan `include/json/*.h`, `src/lib_json/*.cpp`, `src/test_lib_json/*.cpp` + JsonCpp covered areas | `gcc:14` + `cmake`, `cmake -B build && cmake --build build`, `ctest --output-junit /tmp/results.xml` |
+
+In all three cases:
+- `tests/compute_reward.py` works unchanged because pytest, Vitest, and CTest all emit standard JUnit XML `<testcase classname="..." name="...">` reports.
+- `solution/solve.sh` works unchanged (`cd /app && git apply /solution/solution.patch`).
+- `task_ideator.py`, `batch.py`, `variation_guard`, and the dashboard's Harbor Inspector / Variation Map operate transparently over the same `RepoSummary` and `tasks.jsonl` contracts.

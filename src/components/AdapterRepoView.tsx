@@ -36,8 +36,8 @@ export const AdapterRepoView: React.FC = () => {
                 <td className="py-3 pr-4 font-mono font-semibold text-slate-900">click</td>
                 <td className="py-3 pr-4 font-mono text-slate-700">adapters.click_adapter.ClickAdapter</td>
                 <td className="py-3 pr-4 font-mono font-semibold text-emerald-700">DEFAULT (TRACK 1)</td>
-                <td className="py-3 text-slate-600">
-                  https://github.com/pallets/click · package_dir=&quot;src/click&quot;, test_dir=&quot;tests&quot;, base_commit=&quot;{CLICK_REPO_SUMMARY.commit_sha.slice(0, 12)}...&quot;
+                <td className="py-3 text-slate-600 font-mono break-all">
+                  https://github.com/pallets/click · package_dir=&quot;src/click&quot;, test_dir=&quot;tests&quot;, base_commit=&quot;{CLICK_REPO_SUMMARY.commit_sha}&quot;
                 </td>
               </tr>
               <tr>

@@ -144,6 +144,9 @@ export const SAMPLE_REPO_SUMMARY = CLICK_REPO_SUMMARY;
 
 export interface BlueprintCandidate {
   spec: TaskSpec;
+  clickArea: string;
+  touchedModules: string[];
+  demoMutationScore: { caught: number; total: number };
   selfHealOnFirstFail: boolean;
   oracleFailReason?: string;
   referenceFiles: Record<string, string>;
@@ -151,8 +154,19 @@ export interface BlueprintCandidate {
   featureTestCode: string;
 }
 
+export const CLICK_AREAS = [
+  'Option & Constraint Parsing',
+  'Group Command Dispatch',
+  'Error UX & Fuzzy Resolution',
+  'Custom Parameter Types',
+  'Help Formatting & Panels',
+] as const;
+
 export const TASK_BLUEPRINTS: BlueprintCandidate[] = [
   {
+    clickArea: 'Option & Constraint Parsing',
+    touchedModules: ['src/click/core.py'],
+    demoMutationScore: { caught: 7, total: 8 },
     spec: {
       feature_id: 'mutually_exclusive_option_groups',
       title: 'Mutually Exclusive Option Groups for Click Commands',
@@ -266,6 +280,9 @@ def test_mutually_exclusive_group_shown_in_help():
 `,
   },
   {
+    clickArea: 'Group Command Dispatch',
+    touchedModules: ['src/click/core.py'],
+    demoMutationScore: { caught: 8, total: 9 },
     spec: {
       feature_id: 'group_command_aliases',
       title: 'Subcommand Alias Registration and Resolution on click.Group',
@@ -391,6 +408,9 @@ def test_group_command_alias_collision_raises_value_error():
 `,
   },
   {
+    clickArea: 'Error UX & Fuzzy Resolution',
+    touchedModules: ['src/click/core.py'],
+    demoMutationScore: { caught: 6, total: 7 },
     spec: {
       feature_id: 'command_did_you_mean_suggestions',
       title: 'Fuzzy "Did You Mean" Subcommand Suggestions in click.Group',
@@ -499,6 +519,9 @@ def test_group_suggest_commands_can_be_disabled():
 `,
   },
   {
+    clickArea: 'Custom Parameter Types',
+    touchedModules: ['src/click/types.py', 'src/click/__init__.py'],
+    demoMutationScore: { caught: 9, total: 10 },
     spec: {
       feature_id: 'key_value_param_type',
       title: 'Structured KeyValueParamType for KEY=VALUE CLI Options',
@@ -630,6 +653,9 @@ def test_key_value_param_type_typed_values():
 `,
   },
   {
+    clickArea: 'Help Formatting & Panels',
+    touchedModules: ['src/click/core.py', 'src/click/formatting.py'],
+    demoMutationScore: { caught: 6, total: 6 },
     spec: {
       feature_id: 'command_help_section_grouping',
       title: 'Named Option Help Panels via Option.help_section',

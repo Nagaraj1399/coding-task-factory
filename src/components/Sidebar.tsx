@@ -4,12 +4,15 @@ import {
   CheckSquare,
   Code2,
   FolderGit2,
+  GitBranch,
   Layers,
   X,
 } from 'lucide-react';
+import type { DataSourceKind } from '../types/factory';
 
 export type NavSection =
   | 'batch'
+  | 'variation'
   | 'inspector'
   | 'adapters'
   | 'hardening'
@@ -20,12 +23,14 @@ interface SidebarProps {
   onSelect: (section: NavSection) => void;
   taskCount: number;
   verifiedCount: number;
+  dataSource: DataSourceKind | null;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
 
 const NAV_ITEMS: { id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'batch', label: 'Batch Generator', icon: Layers },
+  { id: 'variation', label: 'Variation Map', icon: GitBranch },
   { id: 'inspector', label: 'Harbor Inspector', icon: Boxes },
   { id: 'adapters', label: 'Adapter & Repo', icon: FolderGit2 },
   { id: 'hardening', label: 'Hardening Suite', icon: CheckSquare },
@@ -37,6 +42,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelect,
   taskCount,
   verifiedCount,
+  dataSource,
   mobileOpen,
   onCloseMobile,
 }) => {
@@ -87,16 +93,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="flex items-center justify-between">
           <span>Active Batch</span>
           <span className="font-mono tabular-nums text-slate-900 font-medium">
-            {verifiedCount}/{taskCount} PASS
+            {taskCount > 0 ? `${verifiedCount}/${taskCount} PASS` : 'None loaded'}
+          </span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span>Source</span>
+          <span
+            className={`font-mono font-semibold ${
+              dataSource === 'real'
+                ? 'text-emerald-700'
+                : dataSource === 'demo'
+                ? 'text-amber-700'
+                : 'text-slate-500'
+            }`}
+          >
+            {dataSource === 'real'
+              ? 'REAL DISK'
+              : dataSource === 'demo'
+              ? 'DEMO DATA'
+              : 'NONE'}
           </span>
         </div>
         <div className="flex items-center justify-between">
           <span>Contract</span>
-          <span className="font-mono text-slate-700">Harbor v1.0</span>
+          <span className="font-mono text-slate-700">Harbor 0.25</span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span>Target Repo</span>
+          <span className="font-mono text-slate-700">pallets/click</span>
         </div>
         <div className="flex items-center justify-between">
           <span>Adapter</span>
-          <span className="font-mono text-slate-700">shelfkeeper_demo</span>
+          <span className="font-mono text-slate-700">click</span>
         </div>
       </div>
     </div>

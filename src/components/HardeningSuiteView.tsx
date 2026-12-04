@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Play } from 'lucide-react';
-import type { PythonTestSuiteRun, ResilienceScenarioResult } from '../types/factory';
+import { FileText, Play, RefreshCw } from 'lucide-react';
+import type {
+  EvidenceFileEntry,
+  PythonTestSuiteRun,
+  ResilienceScenarioResult,
+  WorkspaceEvidenceResponse,
+} from '../types/factory';
 
 interface HardeningSuiteViewProps {
   onOpenModule: (path: string) => void;
@@ -151,9 +156,33 @@ export const HardeningSuiteView: React.FC<HardeningSuiteViewProps> = ({ onOpenMo
   const [runningPython, setRunningPython] = useState(false);
   const [pythonError, setPythonError] = useState<string | null>(null);
 
+  const [evidenceData, setEvidenceData] = useState<WorkspaceEvidenceResponse | null>(null);
+  const [selectedEvidence, setSelectedEvidence] = useState<EvidenceFileEntry | null>(null);
+  const [loadingEvidence, setLoadingEvidence] = useState(false);
+
   const [checks, setChecks] = useState<ResilienceScenarioResult[] | null>(null);
   const [runningChecks, setRunningChecks] = useState(false);
   const [checksError, setChecksError] = useState<string | null>(null);
+
+  const loadEvidenceFiles = async () => {
+    setLoadingEvidence(true);
+    try {
+      const res = await fetch('/api/evidence/list');
+      const data: WorkspaceEvidenceResponse = await res.json();
+      setEvidenceData(data);
+      if (data.files?.length > 0) {
+        setSelectedEvidence((prev) =>
+          prev ? data.files.find((f) => f.path === prev.path) ?? data.files[0] : data.files[0]
+        );
+      } else {
+        setSelectedEvidence(null);
+      }
+    } catch {
+      // ignore fetch error
+    } finally {
+      setLoadingEvidence(false);
+    }
+  };
 
   const runPythonSuite = async (marker: MarkerTab = markerFilter) => {
     setRunningPython(true);
@@ -195,20 +224,93 @@ export const HardeningSuiteView: React.FC<HardeningSuiteViewProps> = ({ onOpenMo
 
   useEffect(() => {
     void runPythonSuite('not live and not docker');
+    void loadEvidenceFiles();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
     <div className="space-y-6">
+      {/* Real Pipeline Evidence Explorer (evidence/*) */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg font-semibold text-slate-900">
+                Pipeline Evidence Artifacts (evidence/*)
+              </h2>
+              <span className="px-2 py-0.5 text-[11px] font-mono font-semibold tracking-wide text-emerald-800 bg-emerald-50 border border-emerald-300 rounded">
+                REAL DISK DATA
+              </span>
+            </div>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Reads real Harbor lint logs, reward tables, and mutation reports directly from <span className="font-mono text-slate-700">evidence/</span> and <span className="font-mono text-slate-700">tasks/evidence/</span>.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingEvidence}
+            onClick={loadEvidenceFiles}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingEvidence ? 'animate-spin' : ''}`} />
+            <span>Refresh Disk Evidence</span>
+          </button>
+        </div>
+
+        {!evidenceData || evidenceData.files.length === 0 ? (
+          <div className="py-6 text-sm text-slate-600">
+            No files found under <span className="font-mono">evidence/</span> or <span className="font-mono">tasks/evidence/</span> yet. Run the pipeline and Harbor validation to populate real <span className="font-mono">lint.txt</span>, <span className="font-mono">rewards.json</span>, and <span className="font-mono">mutation_report.json</span> artifacts.
+          </div>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-4 border border-slate-200 rounded-lg overflow-hidden">
+            <div className="border-b md:border-b-0 md:border-r border-slate-200 p-2.5 space-y-1 bg-slate-50/70 max-h-[300px] overflow-y-auto">
+              {evidenceData.files.map((file) => {
+                const active = selectedEvidence?.path === file.path;
+                return (
+                  <button
+                    key={file.path}
+                    type="button"
+                    onClick={() => setSelectedEvidence(file)}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-xs font-mono text-left transition-colors ${
+                      active
+                        ? 'bg-slate-900 text-white font-medium'
+                        : 'text-slate-700 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <FileText className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{file.path}</span>
+                    </span>
+                    <span className="text-[10px] opacity-70 uppercase shrink-0">
+                      {file.category}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="md:col-span-3 bg-slate-900 overflow-x-auto max-h-[300px] overflow-y-auto">
+              <pre className="p-4 text-xs font-mono text-slate-100 leading-relaxed whitespace-pre-wrap">
+                {selectedEvidence?.content ?? ''}
+              </pre>
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Live Python 3.11 E2E Test Suite Runner */}
       <section className="bg-white border border-slate-200 rounded-xl p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Python E2E Test Automation (Suites 1–8)
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg font-semibold text-slate-900">
+                Python E2E Test Automation (Suites 1–8)
+              </h2>
+              <span className="px-2 py-0.5 text-[11px] font-mono font-semibold tracking-wide text-emerald-800 bg-emerald-50 border border-emerald-300 rounded">
+                LIVE PYTHON EXECUTION
+              </span>
+            </div>
             <p className="text-sm text-slate-500 mt-0.5">
-              Executes <span className="font-mono text-slate-700">pipeline/tests_pipeline/</span> directly under Python 3.11 against real modules &amp; Groq JSON fixtures.
+              Executes <span className="font-mono text-slate-700">pipeline/tests_pipeline/run_suite.py</span> directly against real Python modules &amp; recorded Groq fixtures.
             </p>
           </div>
 
@@ -336,15 +438,20 @@ export const HardeningSuiteView: React.FC<HardeningSuiteViewProps> = ({ onOpenMo
         )}
       </section>
 
-      {/* Review Focus Verification Suite */}
+      {/* Simulated Review Focus Verification Suite (Explicitly labeled DEMO DATA) */}
       <section className="bg-white border border-slate-200 rounded-xl p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Review Focus Verification Suite
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg font-semibold text-slate-900">
+                Simulated Contract Invariant Checks
+              </h2>
+              <span className="px-2 py-0.5 text-[11px] font-mono font-bold tracking-wide text-amber-800 bg-amber-50 border border-amber-300 rounded">
+                DEMO DATA
+              </span>
+            </div>
             <p className="text-sm text-slate-500 mt-0.5">
-              Exercises the 5 production hardening invariants against the server pipeline engine.
+              Exercises the 5 hardening invariants against the in-memory TypeScript simulator (use the Python E2E suite above for real module execution).
             </p>
           </div>
           <button
@@ -354,7 +461,7 @@ export const HardeningSuiteView: React.FC<HardeningSuiteViewProps> = ({ onOpenMo
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <Play className="w-3.5 h-3.5" />
-            <span>{runningChecks ? 'Verifying...' : 'Run All 5 Review Checks'}</span>
+            <span>{runningChecks ? 'Verifying...' : 'Run Simulated Checks'}</span>
           </button>
         </div>
 
@@ -366,7 +473,7 @@ export const HardeningSuiteView: React.FC<HardeningSuiteViewProps> = ({ onOpenMo
 
         {!checks ? (
           <div className="py-6 text-center text-sm text-slate-500">
-            Click &quot;Run All 5 Review Checks&quot; to test JSON retry/GroqError, duplicate axis exhaustion, UNVERIFIED oracle gating, clean directory replacement, and Docker unavailable error handling.
+            Click &quot;Run Simulated Checks&quot; to preview the 5 simulated hardening checks (DEMO DATA).
           </div>
         ) : (
           <div className="mt-5 divide-y divide-slate-100">
@@ -375,6 +482,8 @@ export const HardeningSuiteView: React.FC<HardeningSuiteViewProps> = ({ onOpenMo
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-medium text-sm text-slate-900">{check.title}</div>
                   <div className="flex items-center gap-3 text-xs font-mono">
+                    <span className="text-amber-800">DEMO DATA</span>
+                    <span className="text-slate-400">·</span>
                     <span className="text-slate-500">{check.error_type}</span>
                     <span
                       className={`font-semibold ${

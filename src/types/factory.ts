@@ -1,3 +1,5 @@
+export type DataSourceKind = 'real' | 'demo';
+
 export interface PipelineConfig {
   repo_root: string;
   package_dir: string;
@@ -50,7 +52,7 @@ export interface TaskSpec {
 export interface TrialResult {
   trial_type: 'oracle' | 'baseline';
   exit_code: number;
-  reward: number;
+  reward: number | null;
   passed_tests: number;
   failed_tests: number;
   duration_ms: number;
@@ -64,9 +66,22 @@ export interface ValidationReport {
     task_is_solvable: boolean;
     feature_test_discriminates: boolean;
     regression_isolated: boolean;
+    harbor_lint_clean?: boolean;
   };
   oracle_trial: TrialResult;
   baseline_trial: TrialResult;
+  harbor_lint?: {
+    passed: boolean;
+    findings: string[];
+    evidence_path?: string;
+    raw_output?: string;
+  } | null;
+}
+
+export interface MutationScore {
+  caught: number;
+  total: number;
+  source?: string;
 }
 
 export interface AttemptTrace {
@@ -99,6 +114,7 @@ export interface HarborTaskFiles {
   'tests/fail_to_pass.json': string;
   'tests/pass_to_pass.json': string;
   'tests/compute_reward.py': string;
+  'validation_report.json'?: string;
 }
 
 export interface TaskOutcome {
@@ -109,6 +125,15 @@ export interface TaskOutcome {
   status_label: 'PASS' | 'UNVERIFIED';
   attempts_used: number;
   task_dir: string;
+  data_source: DataSourceKind;
+  nop_reward: number | null;
+  oracle_reward: number | null;
+  feature_tests_count: number;
+  regression_tests_count: number;
+  mutation_score: MutationScore | null;
+  click_area: string;
+  touched_modules: string[];
+  lint_output?: string | null;
   spec: TaskSpec;
   reference_attempt: ReferenceAttempt;
   validation_report: ValidationReport;
@@ -124,8 +149,11 @@ export interface IdeationEvent {
 }
 
 export interface BatchResult {
+  data_source: DataSourceKind;
+  source_path?: string;
   config: PipelineConfig;
   adapter_used: string;
+  repo_name: string;
   commit_sha: string;
   tasks: TaskOutcome[];
   ideation_log: IdeationEvent[];
@@ -133,6 +161,28 @@ export interface BatchResult {
   summary_table: string;
   output_mode: 'clean_replace' | 'idempotent_reuse';
   generated_at: string;
+}
+
+export interface WorkspaceResultsResponse {
+  found: boolean;
+  data_source: 'real';
+  searched_dirs: string[];
+  source_dir?: string;
+  result?: BatchResult;
+}
+
+export interface EvidenceFileEntry {
+  path: string;
+  feature_id: string | null;
+  category: 'lint' | 'mutation' | 'validation' | 'harbor_log' | 'rewards' | 'docs' | 'other';
+  size_bytes: number;
+  content: string;
+}
+
+export interface WorkspaceEvidenceResponse {
+  data_source: 'real';
+  searched_dirs: string[];
+  files: EvidenceFileEntry[];
 }
 
 export interface ResilienceScenarioResult {

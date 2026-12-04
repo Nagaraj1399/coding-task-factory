@@ -12,8 +12,10 @@ import {
 import type {
   AttemptTrace,
   BatchResult,
+  EvidenceFileEntry,
   HarborTaskFiles,
   IdeationEvent,
+  MutationScore,
   PipelineConfig,
   ResilienceScenarioResult,
   TaskOutcome,
@@ -464,11 +466,11 @@ function runBatchPipeline(
       baseline_trial: {
         trial_type: 'baseline',
         exit_code: 1,
-        reward: 0,
+        reward: 0.0,
         passed_tests: 8,
         failed_tests: 2,
         duration_ms: 1240,
-        full_output: `8 passed, 2 failed in 0.44s (fail_to_pass feature tests fail on untouched pallets/click @ ${config.base_commit.slice(0, 12)})`,
+        full_output: `8 passed, 2 failed in 0.44s (fail_to_pass feature tests fail on untouched pallets/click @ ${config.base_commit}) [DEMO DATA]`,
       },
     };
 
@@ -479,6 +481,8 @@ function runBatchPipeline(
       blueprint.solutionPatch,
       blueprint.featureTestCode
     );
+    const f2pCount = JSON.parse(harborFiles['tests/fail_to_pass.json']).length;
+    const p2pCount = JSON.parse(harborFiles['tests/pass_to_pass.json']).length;
 
     tasks.push({
       feature_id: acceptedSpec.feature_id,
@@ -488,6 +492,19 @@ function runBatchPipeline(
       status_label: verified ? 'PASS' : 'UNVERIFIED',
       attempts_used: attemptsUsed,
       task_dir: taskDir,
+      data_source: 'demo',
+      nop_reward: validationReport.baseline_trial.reward,
+      oracle_reward: validationReport.oracle_trial.reward,
+      feature_tests_count: f2pCount,
+      regression_tests_count: p2pCount,
+      mutation_score: {
+        caught: blueprint.demoMutationScore.caught,
+        total: blueprint.demoMutationScore.total,
+        source: 'DEMO DATA (simulated)',
+      },
+      click_area: blueprint.clickArea,
+      touched_modules: blueprint.touchedModules,
+      lint_output: `harbor lint (DEMO DATA): 0 blocking findings (1 allowed advisory: shared-verifier)\n`,
       spec: acceptedSpec,
       reference_attempt: {
         files: blueprint.referenceFiles,
@@ -512,6 +529,7 @@ function runBatchPipeline(
         status: t.status_label,
         attempts_used: t.attempts_used,
         task_dir: t.task_dir,
+        data_source: 'demo',
       })
     )
     .join('\n');
@@ -519,8 +537,11 @@ function runBatchPipeline(
   return {
     ok: true,
     result: {
+      data_source: 'demo',
+      source_path: 'In-memory simulator (DEMO DATA)',
       config,
       adapter_used: ADAPTER_REGISTRY[config.adapter].name,
+      repo_name: 'pallets/click',
       commit_sha: config.base_commit,
       tasks,
       ideation_log: ideationLog,
@@ -636,12 +657,629 @@ function runResilienceChecks(): ResilienceScenarioResult[] {
   ];
 }
 
+function safeReadFile(filePath: string): string | null {
+  try {
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      return fs.readFileSync(filePath, 'utf-8');
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function safeResolveWorkspaceDir(rawDir: string): string | null {
+  const root = path.resolve(process.cwd());
+  const cleaned = rawDir.trim().replace(/^\/+/, '');
+  if (!cleaned) return null;
+  const resolved = path.resolve(root, cleaned);
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
+
+function parseTaskTomlSections(content: string): Record<string, Record<string, string>> {
+  const sections: Record<string, Record<string, string>> = { _root: {} };
+  let current = '_root';
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const secMatch = line.match(/^\[([a-zA-Z0-9_.-]+)\]$/);
+    if (secMatch) {
+      current = secMatch[1];
+      sections[current] = sections[current] ?? {};
+      continue;
+    }
+    const eqIdx = line.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = line.slice(0, eqIdx).trim();
+    let val = line.slice(eqIdx + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    sections[current][key] = val;
+  }
+  return sections;
+}
+
+function extractTouchedModulesFromPatch(patchText: string): string[] {
+  const modules = new Set<string>();
+  for (const match of patchText.matchAll(/^diff --git a\/([^\s]+) b\/([^\s]+)/gm)) {
+    modules.add(match[2]);
+  }
+  for (const match of patchText.matchAll(/^\+\+\+ b\/([^\s]+)/gm)) {
+    if (match[1] !== '/dev/null') modules.add(match[1]);
+  }
+  return Array.from(modules);
+}
+
+function inferClickArea(
+  featureId: string,
+  variationAxis: string,
+  touchedModules: string[]
+): string {
+  const combined = `${featureId} ${variationAxis} ${touchedModules.join(' ')}`.toLowerCase();
+  if (combined.includes('param_type') || combined.includes('param-type') || combined.includes('src/click/types.py')) {
+    return 'Custom Parameter Types';
+  }
+  if (combined.includes('help') || combined.includes('format') || combined.includes('src/click/formatting.py')) {
+    return 'Help Formatting & Panels';
+  }
+  if (combined.includes('suggest') || combined.includes('did_you_mean') || combined.includes('error') || combined.includes('exception')) {
+    return 'Error UX & Fuzzy Resolution';
+  }
+  if (combined.includes('alias') || combined.includes('group') || combined.includes('subcommand') || combined.includes('dispatch')) {
+    return 'Group Command Dispatch';
+  }
+  if (combined.includes('option') || combined.includes('exclusive') || combined.includes('argument') || combined.includes('constraint')) {
+    return 'Option & Constraint Parsing';
+  }
+  if (combined.includes('shell_completion') || combined.includes('completion')) {
+    return 'Shell Completion';
+  }
+  if (combined.includes('termui') || combined.includes('prompt') || combined.includes('progress')) {
+    return 'Terminal UI & Prompts';
+  }
+  if (combined.includes('decorators')) {
+    return 'Decorator & Context API';
+  }
+  if (touchedModules.length > 0) {
+    return `Click Core (${touchedModules[0]})`;
+  }
+  return 'Click Core';
+}
+
+function parseMutationScoreFromJson(raw: unknown, sourceLabel: string): MutationScore | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const caught =
+    typeof obj.caught === 'number'
+      ? obj.caught
+      : typeof obj.killed === 'number'
+      ? obj.killed
+      : typeof obj.mutants_caught === 'number'
+      ? obj.mutants_caught
+      : typeof obj.mutants_killed === 'number'
+      ? obj.mutants_killed
+      : null;
+  const total =
+    typeof obj.total === 'number'
+      ? obj.total
+      : typeof obj.total_mutants === 'number'
+      ? obj.total_mutants
+      : typeof obj.mutants_total === 'number'
+      ? obj.mutants_total
+      : null;
+  if (caught !== null && total !== null && total >= 0) {
+    return { caught, total, source: sourceLabel };
+  }
+  if (Array.isArray(obj.mutants)) {
+    const arr = obj.mutants as Record<string, unknown>[];
+    const killedCount = arr.filter(
+      (m) => m.killed === true || m.caught === true || m.status === 'killed' || m.status === 'caught'
+    ).length;
+    return { caught: killedCount, total: arr.length, source: sourceLabel };
+  }
+  return null;
+}
+
+function findFeatureEvidence(
+  featureId: string,
+  outDirAbs: string
+): {
+  mutationScore: MutationScore | null;
+  lintOutput: string | null;
+  nopRewardOverride: number | null;
+  oracleRewardOverride: number | null;
+} {
+  const cwd = process.cwd();
+  const candidateDirs = [
+    path.join(outDirAbs, 'evidence', featureId),
+    path.join(path.dirname(outDirAbs), 'evidence', featureId),
+    path.join(cwd, 'evidence', featureId),
+  ];
+
+  let mutationScore: MutationScore | null = null;
+  let lintOutput: string | null = null;
+  let nopRewardOverride: number | null = null;
+  let oracleRewardOverride: number | null = null;
+
+  for (const dir of candidateDirs) {
+    if (!fs.existsSync(dir)) continue;
+    if (!lintOutput) {
+      lintOutput = safeReadFile(path.join(dir, 'lint.txt'));
+    }
+    if (!mutationScore) {
+      for (const fname of ['mutation_report.json', 'mutation.json', 'mutants.json']) {
+        const rawText = safeReadFile(path.join(dir, fname));
+        if (rawText) {
+          try {
+            const rel = path.relative(cwd, path.join(dir, fname)).replace(/\\/g, '/');
+            mutationScore = parseMutationScoreFromJson(JSON.parse(rawText), rel);
+            if (mutationScore) break;
+          } catch {
+            // ignore malformed JSON
+          }
+        }
+      }
+    }
+    const rewardsText = safeReadFile(path.join(dir, 'rewards.json'));
+    if (rewardsText) {
+      try {
+        const parsed = JSON.parse(rewardsText) as Record<string, unknown>;
+        if (typeof parsed.nop_reward === 'number') nopRewardOverride = parsed.nop_reward;
+        if (typeof parsed.oracle_reward === 'number') oracleRewardOverride = parsed.oracle_reward;
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // Also check top-level evidence/rewards.json or evidence/mutation_report.json keyed by feature_id
+  for (const base of [path.join(outDirAbs, 'evidence'), path.join(cwd, 'evidence')]) {
+    if (!mutationScore) {
+      const topMut = safeReadFile(path.join(base, 'mutation_report.json'));
+      if (topMut) {
+        try {
+          const parsed = JSON.parse(topMut) as Record<string, unknown>;
+          const perTask = parsed[featureId] ?? (parsed.tasks as Record<string, unknown> | undefined)?.[featureId];
+          const rel = path.relative(cwd, path.join(base, 'mutation_report.json')).replace(/\\/g, '/');
+          mutationScore = parseMutationScoreFromJson(perTask, rel);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (nopRewardOverride === null || oracleRewardOverride === null) {
+      const topRewards = safeReadFile(path.join(base, 'rewards.json'));
+      if (topRewards) {
+        try {
+          const parsed = JSON.parse(topRewards) as Record<string, unknown>;
+          const perTask = (parsed[featureId] ??
+            (parsed.tasks as Record<string, unknown> | undefined)?.[featureId]) as
+            | Record<string, unknown>
+            | undefined;
+          if (perTask && typeof perTask === 'object') {
+            if (nopRewardOverride === null && typeof perTask.nop_reward === 'number') {
+              nopRewardOverride = perTask.nop_reward;
+            }
+            if (oracleRewardOverride === null && typeof perTask.oracle_reward === 'number') {
+              oracleRewardOverride = perTask.oracle_reward;
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  return { mutationScore, lintOutput, nopRewardOverride, oracleRewardOverride };
+}
+
+function loadRealWorkspaceResults(requestedOutDir?: string): {
+  found: boolean;
+  data_source: 'real';
+  searched_dirs: string[];
+  source_dir?: string;
+  result?: BatchResult;
+} {
+  const cwd = process.cwd();
+  const candidates = requestedOutDir
+    ? [requestedOutDir]
+    : ['tasks', 'tasks_click', 'out'];
+  const searchedDirs: string[] = [];
+
+  for (const relCandidate of candidates) {
+    const absDir = safeResolveWorkspaceDir(relCandidate);
+    if (!absDir) continue;
+    const displayDir = path.relative(cwd, absDir).replace(/\\/g, '/') || '.';
+    searchedDirs.push(displayDir);
+
+    if (!fs.existsSync(absDir) || !fs.statSync(absDir).isDirectory()) continue;
+
+    const tasksJsonlPath = path.join(absDir, 'tasks.jsonl');
+    const tasksJsonlText = safeReadFile(tasksJsonlPath);
+    const jsonlRows: Record<string, unknown>[] = [];
+    if (tasksJsonlText) {
+      for (const line of tasksJsonlText.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          jsonlRows.push(JSON.parse(trimmed));
+        } catch {
+          // skip malformed line
+        }
+      }
+    }
+
+    // Discover task subdirectories either from tasks.jsonl or by scanning folders containing task.toml
+    const discoveredFeatureIds: string[] = [];
+    const jsonlByFeature = new Map<string, Record<string, unknown>>();
+    for (const row of jsonlRows) {
+      if (typeof row.feature_id === 'string' && row.feature_id) {
+        discoveredFeatureIds.push(row.feature_id);
+        jsonlByFeature.set(row.feature_id, row);
+      }
+    }
+
+    if (discoveredFeatureIds.length === 0) {
+      for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name === 'evidence') continue;
+        if (fs.existsSync(path.join(absDir, entry.name, 'task.toml'))) {
+          discoveredFeatureIds.push(entry.name);
+        }
+      }
+      discoveredFeatureIds.sort();
+    }
+
+    if (discoveredFeatureIds.length === 0) continue;
+
+    const tasks: TaskOutcome[] = [];
+    const ideationLog: IdeationEvent[] = [];
+    let detectedRepoName = 'pallets/click';
+    let detectedRepoUrl = CLICK_REPO_URL;
+    let detectedBaseCommit = CLICK_BASE_COMMIT;
+    let detectedLicense = 'BSD-3-Clause';
+    let detectedLanguage = 'python';
+    let detectedTestCommand = 'pytest';
+
+    discoveredFeatureIds.forEach((featureId, idx) => {
+      const row = jsonlByFeature.get(featureId);
+      const taskDirAbs = path.join(absDir, featureId);
+      const taskDirRel = path.relative(cwd, taskDirAbs).replace(/\\/g, '/');
+
+      const instructionMd = safeReadFile(path.join(taskDirAbs, 'instruction.md')) ?? '';
+      const taskToml = safeReadFile(path.join(taskDirAbs, 'task.toml')) ?? '';
+      const dockerfile = safeReadFile(path.join(taskDirAbs, 'environment', 'Dockerfile')) ?? '';
+      const solveSh = safeReadFile(path.join(taskDirAbs, 'solution', 'solve.sh')) ?? '';
+      const solutionPatch = safeReadFile(path.join(taskDirAbs, 'solution', 'solution.patch')) ?? '';
+      const testSh = safeReadFile(path.join(taskDirAbs, 'tests', 'test.sh')) ?? '';
+      const featureTestFilename = `test_feature_${featureId}.py`;
+      const featureTestPath = `tests/${featureTestFilename}`;
+      const featureTestCode = safeReadFile(path.join(taskDirAbs, 'tests', featureTestFilename)) ?? '';
+      const f2pRaw = safeReadFile(path.join(taskDirAbs, 'tests', 'fail_to_pass.json')) ?? '[]\n';
+      const p2pRaw = safeReadFile(path.join(taskDirAbs, 'tests', 'pass_to_pass.json')) ?? '[]\n';
+      const computeRewardPy = safeReadFile(path.join(taskDirAbs, 'tests', 'compute_reward.py')) ?? '';
+      const validationReportRaw = safeReadFile(path.join(taskDirAbs, 'validation_report.json'));
+
+      const parsedToml = parseTaskTomlSections(taskToml);
+      const meta = parsedToml.metadata ?? {};
+      const taskSec = parsedToml.task ?? {};
+
+      if (meta.repo_name) detectedRepoName = meta.repo_name;
+      if (meta.repo_url) detectedRepoUrl = meta.repo_url;
+      if (meta.base_commit && HEX_40_RE.test(meta.base_commit)) detectedBaseCommit = meta.base_commit;
+      if (meta.license) detectedLicense = meta.license;
+      if (meta.language) detectedLanguage = meta.language;
+      if (meta.test_command) detectedTestCommand = meta.test_command;
+
+      let f2pList: string[] = [];
+      let p2pList: string[] = [];
+      try {
+        const parsed = JSON.parse(f2pRaw);
+        if (Array.isArray(parsed)) f2pList = parsed.map(String);
+      } catch {
+        // ignore
+      }
+      try {
+        const parsed = JSON.parse(p2pRaw);
+        if (Array.isArray(parsed)) p2pList = parsed.map(String);
+      } catch {
+        // ignore
+      }
+
+      const variesAxis =
+        String(row?.varies_axis ?? meta.variation_axis ?? featureId);
+      const firstHeading = instructionMd.match(/^#\s+(.+)$/m)?.[1]?.trim();
+      const title = taskSec.description || firstHeading || featureId;
+
+      let parsedVal: Record<string, unknown> | null = null;
+      if (validationReportRaw) {
+        try {
+          parsedVal = JSON.parse(validationReportRaw);
+        } catch {
+          parsedVal = null;
+        }
+      }
+
+      const evidence = findFeatureEvidence(featureId, absDir);
+
+      const rawOracle = (parsedVal?.oracle_trial ?? parsedVal?.oracle ?? {}) as Record<string, unknown>;
+      const rawBaseline = (parsedVal?.baseline_trial ?? parsedVal?.baseline ?? {}) as Record<string, unknown>;
+      const rawVerdict = (parsedVal?.verdict ?? {}) as Record<string, unknown>;
+
+      const oracleReward: number | null =
+        evidence.oracleRewardOverride !== null
+          ? evidence.oracleRewardOverride
+          : typeof rawOracle.reward === 'number'
+          ? rawOracle.reward
+          : null;
+      const nopReward: number | null =
+        evidence.nopRewardOverride !== null
+          ? evidence.nopRewardOverride
+          : typeof rawBaseline.reward === 'number'
+          ? rawBaseline.reward
+          : null;
+
+      const verifiedFromRow =
+        typeof row?.verified === 'boolean' ? row.verified : null;
+      const verifiedFromVerdict =
+        typeof rawVerdict.verified === 'boolean'
+          ? rawVerdict.verified
+          : typeof rawVerdict.task_is_solvable === 'boolean' &&
+            typeof rawVerdict.feature_test_discriminates === 'boolean' &&
+            typeof rawVerdict.regression_isolated === 'boolean'
+          ? Boolean(
+              rawVerdict.task_is_solvable &&
+                rawVerdict.feature_test_discriminates &&
+                rawVerdict.regression_isolated
+            )
+          : oracleReward === 1.0 && nopReward === 0.0;
+
+      const verified = verifiedFromRow !== null ? verifiedFromRow : verifiedFromVerdict;
+      const attemptsUsed =
+        typeof row?.attempts_used === 'number' ? row.attempts_used : 1;
+
+      const touchedModules = extractTouchedModulesFromPatch(solutionPatch);
+      const clickArea = inferClickArea(featureId, variesAxis, touchedModules);
+
+      const validationReport: ValidationReport = {
+        feature_id: featureId,
+        docker_image: String(parsedVal?.docker_image ?? `ictf-${featureId}:latest`),
+        verdict: {
+          task_is_solvable: Boolean(rawVerdict.task_is_solvable ?? oracleReward === 1.0),
+          feature_test_discriminates: Boolean(rawVerdict.feature_test_discriminates ?? nopReward === 0.0),
+          regression_isolated: Boolean(rawVerdict.regression_isolated ?? verified),
+          harbor_lint_clean:
+            typeof rawVerdict.harbor_lint_clean === 'boolean'
+              ? rawVerdict.harbor_lint_clean
+              : undefined,
+        },
+        oracle_trial: {
+          trial_type: 'oracle',
+          exit_code: typeof rawOracle.exit_code === 'number' ? rawOracle.exit_code : verified ? 0 : 1,
+          reward: oracleReward,
+          passed_tests: typeof rawOracle.passed_tests === 'number' ? rawOracle.passed_tests : f2pList.length + p2pList.length,
+          failed_tests: typeof rawOracle.failed_tests === 'number' ? rawOracle.failed_tests : 0,
+          duration_ms: typeof rawOracle.duration_ms === 'number' ? rawOracle.duration_ms : 0,
+          full_output: String(rawOracle.full_output ?? rawOracle.output ?? '(Loaded from validation_report.json)'),
+        },
+        baseline_trial: {
+          trial_type: 'baseline',
+          exit_code: typeof rawBaseline.exit_code === 'number' ? rawBaseline.exit_code : 1,
+          reward: nopReward,
+          passed_tests: typeof rawBaseline.passed_tests === 'number' ? rawBaseline.passed_tests : p2pList.length,
+          failed_tests: typeof rawBaseline.failed_tests === 'number' ? rawBaseline.failed_tests : f2pList.length,
+          duration_ms: typeof rawBaseline.duration_ms === 'number' ? rawBaseline.duration_ms : 0,
+          full_output: String(rawBaseline.full_output ?? rawBaseline.output ?? '(Loaded from validation_report.json)'),
+        },
+      };
+
+      ideationLog.push({
+        slot: idx + 1,
+        attempt: attemptsUsed,
+        proposed_axis: variesAxis,
+        accepted: true,
+        reason: `Loaded from ${displayDir}/tasks.jsonl (${verified ? 'VERIFIED' : 'UNVERIFIED'}).`,
+      });
+
+      const harborFiles: HarborTaskFiles = {
+        'instruction.md': instructionMd,
+        'task.toml': taskToml,
+        'environment/Dockerfile': dockerfile,
+        'solution/solve.sh': solveSh,
+        'solution/solution.patch': solutionPatch,
+        'tests/test.sh': testSh,
+        feature_test_path: featureTestPath,
+        feature_test_code: featureTestCode,
+        'tests/fail_to_pass.json': f2pRaw,
+        'tests/pass_to_pass.json': p2pRaw,
+        'tests/compute_reward.py': computeRewardPy,
+        ...(validationReportRaw ? { 'validation_report.json': validationReportRaw } : {}),
+      };
+
+      tasks.push({
+        feature_id: featureId,
+        title,
+        varies_axis: variesAxis,
+        verified,
+        status_label: verified ? 'PASS' : 'UNVERIFIED',
+        attempts_used: attemptsUsed,
+        task_dir: taskDirRel,
+        data_source: 'real',
+        nop_reward: nopReward,
+        oracle_reward: oracleReward,
+        feature_tests_count: f2pList.length,
+        regression_tests_count: p2pList.length,
+        mutation_score: evidence.mutationScore,
+        click_area: clickArea,
+        touched_modules: touchedModules.length > 0 ? touchedModules : ['src/click/core.py'],
+        lint_output: evidence.lintOutput,
+        spec: {
+          feature_id: featureId,
+          title,
+          context: instructionMd.slice(0, 280),
+          varies_axis: variesAxis,
+          requirements: [],
+          acceptance_criteria: [],
+          public_api_signatures: [],
+          feature_test_ideas: [],
+          regression_risk_notes: '',
+        },
+        reference_attempt: {
+          files: Object.fromEntries(touchedModules.map((m) => [m, `Patched via solution/solution.patch`])),
+          solution_patch: solutionPatch,
+          feature_test_code: featureTestCode,
+          attempts_used: attemptsUsed,
+          verified,
+          last_failure_output: verified ? null : validationReport.oracle_trial.full_output,
+          traces: [
+            {
+              attempt: attemptsUsed,
+              status: verified ? 'passed' : 'failed',
+              summary: `Real pipeline artifact loaded from ${taskDirRel}`,
+              pytest_output: validationReport.oracle_trial.full_output,
+              duration_ms: validationReport.oracle_trial.duration_ms,
+            },
+          ],
+        },
+        validation_report: validationReport,
+        harbor_files: harborFiles,
+      });
+    });
+
+    const resolvedTasksJsonl =
+      tasksJsonlText?.trim() ||
+      tasks
+        .map((t) =>
+          JSON.stringify({
+            feature_id: t.feature_id,
+            varies_axis: t.varies_axis,
+            verified: t.verified,
+            status: t.status_label,
+            attempts_used: t.attempts_used,
+            task_dir: t.task_dir,
+          })
+        )
+        .join('\n');
+
+    return {
+      found: true,
+      data_source: 'real',
+      searched_dirs: searchedDirs,
+      source_dir: displayDir,
+      result: {
+        data_source: 'real',
+        source_path: `${displayDir}/tasks.jsonl`,
+        config: {
+          repo_root: './click',
+          package_dir: 'src/click',
+          test_dir: 'tests',
+          task_count: tasks.length,
+          model: 'openai/gpt-oss-120b',
+          out_dir: displayDir,
+          max_ideation_retries: 3,
+          adapter: 'click',
+          repo_url: detectedRepoUrl,
+          base_commit: detectedBaseCommit,
+          license: detectedLicense,
+          language: detectedLanguage,
+          test_command: detectedTestCommand,
+        },
+        adapter_used: 'ClickAdapter',
+        repo_name: detectedRepoName,
+        commit_sha: detectedBaseCommit,
+        tasks,
+        ideation_log: ideationLog,
+        tasks_jsonl: resolvedTasksJsonl,
+        summary_table: formatSummaryTable(tasks),
+        output_mode: 'clean_replace',
+        generated_at: new Date().toISOString(),
+      },
+    };
+  }
+
+  return {
+    found: false,
+    data_source: 'real',
+    searched_dirs: searchedDirs,
+  };
+}
+
+function listRealEvidenceFiles(): {
+  data_source: 'real';
+  searched_dirs: string[];
+  files: EvidenceFileEntry[];
+} {
+  const cwd = process.cwd();
+  const roots = ['evidence', 'tasks/evidence', 'tasks_click/evidence'];
+  const files: EvidenceFileEntry[] = [];
+  const seen = new Set<string>();
+
+  const categorize = (relPath: string): EvidenceFileEntry['category'] => {
+    const lower = relPath.toLowerCase();
+    if (lower.endsWith('lint.txt') || lower.includes('lint')) return 'lint';
+    if (lower.includes('mutation') || lower.includes('mutant')) return 'mutation';
+    if (lower.includes('validation_report')) return 'validation';
+    if (lower.includes('reward')) return 'rewards';
+    if (lower.includes('harbor') || lower.endsWith('.log')) return 'harbor_log';
+    if (lower.endsWith('.md')) return 'docs';
+    return 'other';
+  };
+
+  const walk = (dir: string, rootLabel: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full, rootLabel);
+      } else if (/\.(json|jsonl|txt|log|md|toml|xml)$/i.test(entry.name)) {
+        const rel = path.relative(cwd, full).replace(/\\/g, '/');
+        if (seen.has(rel)) continue;
+        seen.add(rel);
+        const stat = fs.statSync(full);
+        const content = fs.readFileSync(full, 'utf-8').slice(0, 32000);
+        const afterRoot = rel.slice(rootLabel.length + 1);
+        const parts = afterRoot.split('/');
+        const featureId = parts.length > 1 ? parts[0] : null;
+        files.push({
+          path: rel,
+          feature_id: featureId,
+          category: categorize(rel),
+          size_bytes: stat.size,
+          content,
+        });
+      }
+    }
+  };
+
+  for (const r of roots) {
+    walk(path.resolve(cwd, r), r);
+  }
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  return { data_source: 'real', searched_dirs: roots, files };
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'coding-task-factory' });
+  });
+
+  app.get('/api/workspace/results', (req, res) => {
+    const outDir = typeof req.query.outDir === 'string' && req.query.outDir.trim()
+      ? req.query.outDir.trim()
+      : undefined;
+    return res.json(loadRealWorkspaceResults(outDir));
+  });
+
+  app.get('/api/evidence/list', (_req, res) => {
+    return res.json(listRealEvidenceFiles());
   });
 
   app.get('/api/repo/summary', (req, res) => {
@@ -698,7 +1336,7 @@ async function startServer() {
   });
 
   app.post('/api/resilience/run-all', (_req, res) => {
-    res.json({ checks: runResilienceChecks() });
+    res.json({ data_source: 'demo', checks: runResilienceChecks() });
   });
 
   app.post('/api/tests/run-python', (req, res) => {
