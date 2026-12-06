@@ -1,0 +1,1 @@
+{"feature_id": "path_allowed_extensions", "varies_axis": "path-extension-validation", "verified": true, "status": "PASS", "attempts_used": 2, "task_dir": "tasks/path_allowed_extensions"}

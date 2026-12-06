@@ -1,0 +1,70 @@
+diff --git a/src/click/types.py b/src/click/types.py
+index b6e98a9..ab151e0 100644
+--- a/src/click/types.py
++++ b/src/click/types.py
+@@ -1115,6 +1115,7 @@ class Path(ParamType[_PathT_co, str | os.PathLike[str]], t.Generic[_PathT_co]):
+         allow_dash: bool = False,
+         path_type: type[_PathT_co] | None = None,
+         executable: bool = False,
++        allowed_extensions: cabc.Sequence[str] | None = None,
+     ) -> None:
+         self.exists = exists
+         self.file_okay = file_okay
+@@ -1125,6 +1126,11 @@ class Path(ParamType[_PathT_co, str | os.PathLike[str]], t.Generic[_PathT_co]):
+         self.resolve_path = resolve_path
+         self.allow_dash = allow_dash
+         self.type: type[_PathT_co] | None = path_type
++        self.allowed_extensions = (
++            tuple(ext if ext.startswith(".") else f".{ext}" for ext in allowed_extensions)
++            if allowed_extensions is not None
++            else None
++        )
+ 
+         if self.file_okay and not self.dir_okay:
+             self.name = _("file")
+@@ -1134,7 +1140,7 @@ class Path(ParamType[_PathT_co, str | os.PathLike[str]], t.Generic[_PathT_co]):
+             self.name = _("path")
+ 
+     def to_info_dict(self) -> PathInfoDict:
+-        return {
++        d = {
+             "exists": self.exists,
+             "file_okay": self.file_okay,
+             "dir_okay": self.dir_okay,
+@@ -1143,6 +1149,9 @@ class Path(ParamType[_PathT_co, str | os.PathLike[str]], t.Generic[_PathT_co]):
+             "allow_dash": self.allow_dash,
+             **super().to_info_dict(),
+         }
++        if self.allowed_extensions is not None:
++            d["allowed_extensions"] = list(self.allowed_extensions)
++        return d
+ 
+     def coerce_path_result(self, value: str | os.PathLike[str]) -> _PathT_co:
+         path_type: type[t.Any] | None = self.type
+@@ -1170,6 +1179,26 @@ class Path(ParamType[_PathT_co, str | os.PathLike[str]], t.Generic[_PathT_co]):
+         is_dash = self.file_okay and self.allow_dash and rv == dash
+ 
+         if not is_dash:
++            if self.allowed_extensions is not None and rv:
++                val_str = os.fsdecode(rv) if isinstance(rv, bytes) else str(rv)
++                root, ext = os.path.splitext(val_str)
++                ext_lower = ext.lower()
++                if not any(ext_lower == allowed.lower() for allowed in self.allowed_extensions):
++                    allowed_msg = ", ".join(repr(a) for a in self.allowed_extensions)
++                    received_msg = repr(ext) if ext else "none"
++                    self.fail(
++                        _(
++                            "{name} {filename!r} does not have an allowed extension."
++                            " Expected one of {expected}, got {received}."
++                        ).format(
++                            name=self.name.title(),
++                            filename=format_filename(value),
++                            expected=allowed_msg,
++                            received=received_msg,
++                        ),
++                        param,
++                        ctx,
++                    )
+             if self.resolve_path:
+                 rv = os.path.realpath(rv)
+ 

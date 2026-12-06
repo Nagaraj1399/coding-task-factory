@@ -28,6 +28,20 @@ Before running live generation or Harbor validation, verify the following prereq
 
 ---
 
+## Generate and validate (real run)
+
+```bash
+export GEMINI_API_KEY="..."                      # model key
+python pipeline/cli.py generate --adapter click --repo ./click --count 5 --out tasks
+bash scripts/validate_with_harbor.sh tasks evidence   # Harbor nop + oracle on every task
+```
+
+`validate_with_harbor.sh` writes `evidence/<task>/harbor_nop.log`, `harbor_oracle.log` and their
+`result.json` files, plus `evidence/rewards.md` / `rewards.json`. A task passes when nop scores 0.0 and
+oracle scores 1.0.
+
+---
+
 ## Quick Start (One-Command Run)
 
 ### 1. Clone `pallets/click` at the exact pinned commit

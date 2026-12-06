@@ -1,0 +1,7 @@
+[
+  "tests.test_feature_path_allowed_extensions::test_path_allowed_extensions_success_str",
+  "tests.test_feature_path_allowed_extensions::test_path_allowed_extensions_invalid",
+  "tests.test_feature_path_allowed_extensions::test_path_allowed_extensions_dot_normalization",
+  "tests.test_feature_path_allowed_extensions::test_path_allowed_extensions_pathlib",
+  "tests.test_feature_path_allowed_extensions::test_path_allowed_extensions_info_dict"
+]
