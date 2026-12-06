@@ -1,23 +1,5 @@
 [
   {
-    "task": "command_deprecated_aliases",
-    "nop": 0.0,
-    "oracle": 1.0,
-    "pass": true
-  },
-  {
-    "task": "core_option_required_together",
-    "nop": 0.0,
-    "oracle": 1.0,
-    "pass": true
-  },
-  {
-    "task": "parameter_mutually_exclusive_options",
-    "nop": 0.0,
-    "oracle": 1.0,
-    "pass": true
-  },
-  {
     "task": "parameter_value_transformation_decorator",
     "nop": 0.0,
     "oracle": 1.0,

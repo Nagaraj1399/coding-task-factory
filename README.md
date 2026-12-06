@@ -34,11 +34,13 @@ Before running live generation or Harbor validation, verify the following prereq
 export GEMINI_API_KEY="..."                      # model key
 python pipeline/cli.py generate --adapter click --repo ./click --count 5 --out tasks
 bash scripts/validate_with_harbor.sh tasks evidence   # Harbor nop + oracle on every task
+python scripts/mutation_test.py --repo ./click --tasks tasks --evidence evidence   # how many injected faults the tests catch
 ```
 
 `validate_with_harbor.sh` writes `evidence/<task>/harbor_nop.log`, `harbor_oracle.log` and their
 `result.json` files, plus `evidence/rewards.md` / `rewards.json`. A task passes when nop scores 0.0 and
-oracle scores 1.0.
+oracle scores 1.0. `mutation_test.py` writes `evidence/<task>/mutation_report.json` and
+`evidence/mutation_summary.md`.
 
 ---
 

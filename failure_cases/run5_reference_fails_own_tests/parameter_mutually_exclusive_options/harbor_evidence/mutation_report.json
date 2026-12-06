@@ -1,0 +1,89 @@
+{
+  "feature_id": "parameter_mutually_exclusive_options",
+  "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+  "feature_test_file": "test_feature_parameter_mutually_exclusive_options.py",
+  "graded_tests": 1,
+  "reference_failing_feature_tests": [
+    "tests/test_feature_parameter_mutually_exclusive_options.py::test_mutually_exclusive_flags_execution",
+    "tests/test_feature_parameter_mutually_exclusive_options.py::test_mutually_exclusive_named_with_option_flag_syntax",
+    "tests/test_feature_parameter_mutually_exclusive_options.py::test_mutually_exclusive_with_defaults_no_false_positive"
+  ],
+  "total": 8,
+  "caught": 1,
+  "survived": 7,
+  "score": 0.125,
+  "mutants": [
+    {
+      "id": 2,
+      "file": "src/click/core.py",
+      "operator": "and-to-or",
+      "original": "if isinstance(param, Option) and param.mutually_exclusive and param.name:",
+      "mutated": "if isinstance(param, Option) or param.mutually_exclusive and param.name:",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 3,
+      "file": "src/click/core.py",
+      "operator": "neq-to-eq",
+      "original": "if source is not None and source != ParameterSource.DEFAULT:",
+      "mutated": "if source is not None and source == ParameterSource.DEFAULT:",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 5,
+      "file": "src/click/core.py",
+      "operator": "and-to-or",
+      "original": "other_param = next((p for p in all_params if p.name in (other_name, clean_other) or (isinstance(p, Option) and other_name in p.opts)), None)",
+      "mutated": "other_param = next((p for p in all_params if p.name in (other_name, clean_other) or (isinstance(p, Option) or other_name in p.opts)), None)",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 6,
+      "file": "src/click/core.py",
+      "operator": "and-to-or",
+      "original": "target_name = other_param.name if other_param and other_param.name else clean_other",
+      "mutated": "target_name = other_param.name if other_param or other_param.name else clean_other",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 7,
+      "file": "src/click/core.py",
+      "operator": "neq-to-eq",
+      "original": "if other_source is not None and other_source != ParameterSource.DEFAULT:",
+      "mutated": "if other_source is not None and other_source == ParameterSource.DEFAULT:",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 8,
+      "file": "src/click/core.py",
+      "operator": "and-to-or",
+      "original": "other_display = (other_param.opts[0] if other_param and other_param.opts else other_name)",
+      "mutated": "other_display = (other_param.opts[0] if other_param or other_param.opts else other_name)",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 9,
+      "file": "src/click/core.py",
+      "operator": "drop-raise",
+      "original": "raise exceptions.BadOptionUsage(opt_display, f\"Option '{opt_display}' is mutually exclusive with '{other_display}'.\", ctx=ctx)",
+      "mutated": "pass",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 10,
+      "file": "src/click/core.py",
+      "operator": "negate-if",
+      "original": "if self.mutually_exclusive:",
+      "mutated": "if not (self.mutually_exclusive):",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_parameter_mutually_exclusive_options.py::test_mutually_exclusive_instantiation_and_info_dict"
+    }
+  ]
+}

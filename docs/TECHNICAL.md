@@ -40,11 +40,13 @@ The factory executes an 8-stage deterministic-gated pipeline (matching the expor
    - Builds the self-contained container image (`python:3.12-slim`, `git clone` + `git checkout <base_commit>`, `pip install --no-cache-dir -e . pytest==9.2.0`).
    - Runs `pytest -q -p no:cacheprovider --junitxml=/tmp/base.xml /app/tests` on the untouched container to record every passing test into `tests/pass_to_pass.json` (`2434` passing tests on Linux for Click at `cf19179e...`, with `24` skipped and `1` xfailed treated as neutral).
    - Runs baseline and oracle trials to record every feature test that transitions from failing (baseline) to passing (oracle) into `tests/fail_to_pass.json`.
+   - Records any feature test that still fails with the reference solution in `reference_failing_feature_tests`. Such a test can never enter `fail_to_pass.json`, so without this check the behaviour it covers would silently go ungraded.
 7. **Harbor `nop` / `oracle` & Lint Gate (`pipeline/validator.py` + `harbor` CLI)**:
-   - Verifies `oracle reward == 1.0`, `baseline (nop) reward == 0.0`, and 100% `pass_to_pass` baseline survival.
+   - Verifies `oracle reward == 1.0`, `baseline (nop) reward == 0.0`, 100% `pass_to_pass` baseline survival, and that every feature test passes with the reference (`all_feature_tests_pass_on_reference`). On failure the solver retries with the names of the failing tests.
    - Runs `harbor lint` and saves raw output to `evidence/<feature_id>/lint.txt`.
-8. **Mutation Testing (`evidence/<feature_id>/mutation_report.json`)**:
-   - Mutates key conditionals, boundary checks, and return paths inside `solution/solution.patch` and verifies that `tests/test_feature_<feature_id>.py` catches the mutants (killing weak assertions and proving the test suite genuinely tests the specification rather than rubber-stamping).
+8. **Mutation Testing (`scripts/mutation_test.py` → `evidence/<feature_id>/mutation_report.json`)**:
+   - Applies `solution/solution.patch` to a clean click checkout at the task's `base_commit`, then makes small faults in the lines the patch adds (flipped comparisons, `and`↔`or`, `True`↔`False`, negated `if`, `return None`, `raise` → `pass`). Mutants that do not compile are discarded.
+   - Each mutant is judged by the graded tests in `fail_to_pass.json`: it is caught when at least one fails. The report also lists feature tests the unmutated reference fails. That check found 3 earlier tasks whose oracle 1.0 hid untested behaviour (see `failure_cases/run5_reference_fails_own_tests/`), which led to the validator check in step 6.
 
 ---
 
@@ -113,7 +115,7 @@ Earlier prototypes used AST parsing to list test functions, which misses paramet
 - **Client (`pipeline/groq_client.py`)**: provider chosen by `LLM_PROVIDER` or by which key is set; `LLM_MODEL` / `--model` override the model; HTTP 429 rate limits are waited out (using `Retry-After` or the "try again in Ns" hint) without using up retries; HTTP 413 stops with an explanation; 5xx errors back off and retry; JSON is extracted even when the reply wraps it in code fences or prose.
 
 ### Engineering & Build Agents
-- **Coding Agents**: Built and iteratively hardened with AI coding assistants (Gemini / Claude / Codex-class coding agents) to design the Harbor 0.25 scaffolder, write the 73-test offline verification suite, debug real `pallets/click` JUnit XML skip/xfail edge cases, and build the inspection dashboard. Every generated pipeline invariant is backed by deterministic automated tests (`pipeline/tests_pipeline/run_suite.py`).
+- **Coding Agents**: Built and iteratively hardened with AI coding assistants (Gemini / Claude / Codex-class coding agents) to design the Harbor 0.25 scaffolder, write the offline verification suite, debug real `pallets/click` JUnit XML skip/xfail edge cases, and build the inspection dashboard. Every generated pipeline invariant is backed by deterministic automated tests (`pipeline/tests_pipeline/run_suite.py`).
 
 ---
 

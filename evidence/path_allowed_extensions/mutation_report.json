@@ -1,0 +1,58 @@
+{
+  "feature_id": "path_allowed_extensions",
+  "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+  "feature_test_file": "test_feature_path_allowed_extensions.py",
+  "graded_tests": 5,
+  "reference_failing_feature_tests": [],
+  "total": 5,
+  "caught": 4,
+  "survived": 1,
+  "score": 0.8,
+  "mutants": [
+    {
+      "id": 2,
+      "file": "src/click/types.py",
+      "operator": "negate-if",
+      "original": "if self.allowed_extensions is not None:",
+      "mutated": "if not (self.allowed_extensions is not None):",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_path_allowed_extensions.py::test_path_allowed_extensions_info_dict"
+    },
+    {
+      "id": 3,
+      "file": "src/click/types.py",
+      "operator": "return-none",
+      "original": "return d",
+      "mutated": "return None",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_path_allowed_extensions.py::test_path_allowed_extensions_info_dict"
+    },
+    {
+      "id": 4,
+      "file": "src/click/types.py",
+      "operator": "and-to-or",
+      "original": "if self.allowed_extensions is not None and rv:",
+      "mutated": "if self.allowed_extensions is not None or rv:",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 5,
+      "file": "src/click/types.py",
+      "operator": "eq-to-neq",
+      "original": "if not any(ext_lower == allowed.lower() for allowed in self.allowed_extensions):",
+      "mutated": "if not any(ext_lower != allowed.lower() for allowed in self.allowed_extensions):",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_path_allowed_extensions.py::test_path_allowed_extensions_invalid"
+    },
+    {
+      "id": 7,
+      "file": "src/click/types.py",
+      "operator": "negate-if",
+      "original": "if self.allowed_extensions is not None and rv:",
+      "mutated": "if not (self.allowed_extensions is not None and rv):",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_path_allowed_extensions.py::test_path_allowed_extensions_invalid"
+    }
+  ]
+}

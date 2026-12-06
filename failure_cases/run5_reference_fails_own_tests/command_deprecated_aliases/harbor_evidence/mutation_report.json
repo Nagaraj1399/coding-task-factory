@@ -1,0 +1,105 @@
+{
+  "feature_id": "command_deprecated_aliases",
+  "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+  "feature_test_file": "test_feature_command_deprecated_aliases.py",
+  "graded_tests": 3,
+  "reference_failing_feature_tests": [
+    "tests/test_feature_command_deprecated_aliases.py::test_alias_resolution_and_execution"
+  ],
+  "total": 10,
+  "caught": 6,
+  "survived": 4,
+  "score": 0.6,
+  "mutants": [
+    {
+      "id": 1,
+      "file": "src/click/core.py",
+      "operator": "false-to-true",
+      "original": "self.show_aliases_in_help: bool = kwargs.pop(\"show_aliases_in_help\", False)",
+      "mutated": "self.show_aliases_in_help: bool = kwargs.pop(\"show_aliases_in_help\", True)",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_command_deprecated_aliases.py::test_alias_help_visibility"
+    },
+    {
+      "id": 2,
+      "file": "src/click/core.py",
+      "operator": "false-to-true",
+      "original": "self, alias: str, target: str, *, deprecated: bool | str = False",
+      "mutated": "self, alias: str, target: str, *, deprecated: bool | str = True",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 3,
+      "file": "src/click/core.py",
+      "operator": "not-in-to-in",
+      "original": "if target not in self.commands:",
+      "mutated": "if target in self.commands:",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_command_deprecated_aliases.py::test_deprecated_alias_warning_default_and_custom"
+    },
+    {
+      "id": 4,
+      "file": "src/click/core.py",
+      "operator": "in-to-not-in",
+      "original": "raise ValueError(f\"Target command {target!r} does not exist in group.\")",
+      "mutated": "raise ValueError(f\"Target command {target!r} does not exist not in group.\")",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 5,
+      "file": "src/click/core.py",
+      "operator": "return-none",
+      "original": "return dict(self._aliases)",
+      "mutated": "return None",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 6,
+      "file": "src/click/core.py",
+      "operator": "return-none",
+      "original": "return self._aliases",
+      "mutated": "return None",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 7,
+      "file": "src/click/core.py",
+      "operator": "negate-if",
+      "original": "if cmd is not None:",
+      "mutated": "if not (cmd is not None):",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_command_deprecated_aliases.py::test_deprecated_alias_warning_default_and_custom"
+    },
+    {
+      "id": 8,
+      "file": "src/click/core.py",
+      "operator": "return-none",
+      "original": "return cmd",
+      "mutated": "return None",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_command_deprecated_aliases.py::test_alias_help_visibility"
+    },
+    {
+      "id": 9,
+      "file": "src/click/core.py",
+      "operator": "in-to-not-in",
+      "original": "if cmd_name in self._aliases:",
+      "mutated": "if cmd_name not in self._aliases:",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_command_deprecated_aliases.py::test_deprecated_alias_warning_default_and_custom"
+    },
+    {
+      "id": 10,
+      "file": "src/click/core.py",
+      "operator": "return-none",
+      "original": "return self.commands.get(target_name)",
+      "mutated": "return None",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_command_deprecated_aliases.py::test_deprecated_alias_warning_default_and_custom"
+    }
+  ]
+}

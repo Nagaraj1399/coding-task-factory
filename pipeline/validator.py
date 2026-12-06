@@ -201,13 +201,17 @@ def compute_verdict(
     pass_to_pass: list[str],
     baseline_passed_ids: list[str],
     baseline_failed_ids: list[str],
+    reference_failing_feature_tests: list[str] | None = None,
 ) -> dict[str, bool]:
     """Compute Harbor 0.25 verification verdict.
 
     A task is VERIFIED only when:
     - oracle reward == 1.0 (not None)
     - baseline (nop) reward == 0.0 (not None)
-    - all pass_to_pass tests passed in the baseline run.
+    - all pass_to_pass tests passed in the baseline run
+    - every feature test passes with the reference solution. Without this check a feature test
+      that the reference fails would silently drop out of fail_to_pass.json, so oracle would still
+      score 1.0 while the behaviour that test covers is never graded.
     """
     baseline_passed_set = set(baseline_passed_ids)
     baseline_failed_set = set(baseline_failed_ids)
@@ -217,9 +221,11 @@ def compute_verdict(
     )
     oracle_ok = oracle_reward is not None and oracle_reward == 1.0
     baseline_ok = baseline_reward is not None and baseline_reward == 0.0
-    verified = oracle_ok and baseline_ok and all_p2p_baseline_passed
+    feature_tests_ok = not reference_failing_feature_tests
+    verified = oracle_ok and baseline_ok and all_p2p_baseline_passed and feature_tests_ok
     return {
         "verified": verified,
+        "all_feature_tests_pass_on_reference": feature_tests_ok,
         "task_is_solvable": verified,
         "feature_test_discriminates": oracle_ok and baseline_ok,
         "regression_isolated": oracle_ok and all_p2p_baseline_passed,
@@ -364,6 +370,13 @@ def validate_task(task_dir: Path) -> dict:
             if tid in oracle_passed_set and tid not in pass_to_pass_set
         ]
 
+    # Feature tests the reference solution itself fails. These must never be dropped silently.
+    reference_failing_feature_tests = [
+        tid
+        for tid in oracle.get("failed_ids", [])
+        if tid.startswith(feature_module_prefix) or "test_feature_" in tid
+    ]
+
     (tests_dir / "fail_to_pass.json").write_text(
         json.dumps(fail_to_pass, indent=2) + "\n",
         encoding="utf-8",
@@ -381,6 +394,7 @@ def validate_task(task_dir: Path) -> dict:
         pass_to_pass=pass_to_pass,
         baseline_passed_ids=baseline.get("passed_ids", []),
         baseline_failed_ids=baseline.get("failed_ids", []),
+        reference_failing_feature_tests=reference_failing_feature_tests,
     )
 
     report = {
@@ -388,6 +402,7 @@ def validate_task(task_dir: Path) -> dict:
         "docker_image": image_tag,
         "pass_to_pass": pass_to_pass,
         "fail_to_pass": fail_to_pass,
+        "reference_failing_feature_tests": reference_failing_feature_tests,
         "verdict": verdict,
         "oracle_trial": {
             "exit_code": oracle["exit_code"],

@@ -1,0 +1,58 @@
+{
+  "feature_id": "parameter_value_transformation_decorator",
+  "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+  "feature_test_file": "test_feature_parameter_value_transformation_decorator.py",
+  "graded_tests": 5,
+  "reference_failing_feature_tests": [],
+  "total": 5,
+  "caught": 3,
+  "survived": 2,
+  "score": 0.6,
+  "mutants": [
+    {
+      "id": 1,
+      "file": "src/click/core.py",
+      "operator": "true-to-false",
+      "original": "**({\"map_value\": True} if self.map_value is not None else {}),",
+      "mutated": "**({\"map_value\": False} if self.map_value is not None else {}),",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 2,
+      "file": "src/click/core.py",
+      "operator": "and-to-or",
+      "original": "if self.map_value is not None and value is not None and value is not UNSET:",
+      "mutated": "if self.map_value is not None or value is not None and value is not UNSET:",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_parameter_value_transformation_decorator.py::test_map_value_single_callable_option"
+    },
+    {
+      "id": 3,
+      "file": "src/click/core.py",
+      "operator": "and-to-or",
+      "original": "mappers = self.map_value if isinstance(self.map_value, cabc.Iterable) and not callable(self.map_value) else [self.map_value]",
+      "mutated": "mappers = self.map_value if isinstance(self.map_value, cabc.Iterable) or not callable(self.map_value) else [self.map_value]",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 5,
+      "file": "src/click/core.py",
+      "operator": "drop-raise",
+      "original": "raise BadParameter(str(e), ctx=ctx, param=self) from e",
+      "mutated": "pass",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_parameter_value_transformation_decorator.py::test_map_value_raises_bad_parameter"
+    },
+    {
+      "id": 6,
+      "file": "src/click/core.py",
+      "operator": "negate-if",
+      "original": "if self.map_value is not None and value is not None and value is not UNSET:",
+      "mutated": "if not (self.map_value is not None and value is not None and value is not UNSET):",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_parameter_value_transformation_decorator.py::test_map_value_single_callable_option"
+    }
+  ]
+}

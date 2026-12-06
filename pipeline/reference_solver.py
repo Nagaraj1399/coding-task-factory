@@ -47,7 +47,7 @@ def _truncate_failure(output: str, limit: int = MAX_FAILURE_CHARS) -> str:
         return output
     key_lines = [
         line for line in output.splitlines()
-        if line.startswith(("FAILED", "ERROR", "E ")) or "Error" in line or "assert" in line
+        if line.startswith(("These feature tests FAIL", "FAILED", "ERROR", "E ")) or "Error" in line or "assert" in line
     ][:40]
     head = "\n".join(key_lines)[: limit // 2]
     tail = output[-(limit - len(head) - 40):]
@@ -265,6 +265,15 @@ def generate_reference(
         oracle_output = report.get("oracle_trial", {}).get("full_output", "")
         baseline_output = report.get("baseline_trial", {}).get("full_output", "")
         previous_failure = oracle_output or baseline_output or "Oracle trial failed without diagnostic output."
+        failing = report.get("reference_failing_feature_tests") or []
+        if failing:
+            previous_failure = (
+                "These feature tests FAIL with your reference solution, so the task is rejected. "
+                "Fix the implementation (or a wrong test) so every feature test passes: "
+                + ", ".join(failing)
+                + "\n\n"
+                + previous_failure
+            )
 
     return ReferenceAttempt(
         files=last_files,

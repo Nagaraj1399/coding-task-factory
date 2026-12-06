@@ -1,0 +1,3 @@
+{"feature_id": "parameter_mutually_exclusive_options", "varies_axis": "option-mutual-exclusivity", "verified": true, "status": "PASS", "attempts_used": 2, "task_dir": "tasks/parameter_mutually_exclusive_options"}
+{"feature_id": "core_option_required_together", "varies_axis": "option-co-requirement-validation", "verified": true, "status": "PASS", "attempts_used": 2, "task_dir": "tasks/core_option_required_together"}
+{"feature_id": "command_deprecated_aliases", "varies_axis": "subcommand-deprecated-aliases", "verified": true, "status": "PASS", "attempts_used": 1, "task_dir": "tasks/command_deprecated_aliases"}

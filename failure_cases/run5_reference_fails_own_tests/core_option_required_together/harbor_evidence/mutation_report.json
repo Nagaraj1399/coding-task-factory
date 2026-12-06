@@ -1,0 +1,70 @@
+{
+  "feature_id": "core_option_required_together",
+  "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+  "feature_test_file": "test_feature_core_option_required_together.py",
+  "graded_tests": 3,
+  "reference_failing_feature_tests": [
+    "tests/test_feature_core_option_required_together.py::test_option_required_together_missing_fails",
+    "tests/test_feature_core_option_required_together.py::test_option_required_together_multiple_and_destination_name"
+  ],
+  "total": 6,
+  "caught": 4,
+  "survived": 2,
+  "score": 0.667,
+  "mutants": [
+    {
+      "id": 2,
+      "file": "src/click/core.py",
+      "operator": "and-to-or",
+      "original": "if isinstance(param, Option) and param.required_together:",
+      "mutated": "if isinstance(param, Option) or param.required_together:",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_core_option_required_together.py::test_option_required_together_success"
+    },
+    {
+      "id": 3,
+      "file": "src/click/core.py",
+      "operator": "neq-to-eq",
+      "original": "if source is not None and source != ParameterSource.DEFAULT:",
+      "mutated": "if source is not None and source == ParameterSource.DEFAULT:",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_core_option_required_together.py::test_option_required_together_omitted_is_ok"
+    },
+    {
+      "id": 6,
+      "file": "src/click/core.py",
+      "operator": "eq-to-neq",
+      "original": "if p.name == req or req in getattr(p, \"opts\", ()) or req in getattr(p, \"secondary_opts\", ()):",
+      "mutated": "if p.name != req or req in getattr(p, \"opts\", ()) or req in getattr(p, \"secondary_opts\", ()):",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 7,
+      "file": "src/click/core.py",
+      "operator": "eq-to-neq",
+      "original": "if req_source is None or req_source == ParameterSource.DEFAULT:",
+      "mutated": "if req_source is None or req_source != ParameterSource.DEFAULT:",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_core_option_required_together.py::test_option_required_together_success"
+    },
+    {
+      "id": 8,
+      "file": "src/click/core.py",
+      "operator": "negate-if",
+      "original": "if missing:",
+      "mutated": "if not (missing):",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_core_option_required_together.py::test_option_required_together_success"
+    },
+    {
+      "id": 10,
+      "file": "src/click/core.py",
+      "operator": "or-to-and",
+      "original": "param.opts[0] if param.opts else (param.name or \"\"),",
+      "mutated": "param.opts[0] if param.opts else (param.name and \"\"),",
+      "caught": false,
+      "detail": "all feature tests passed"
+    }
+  ]
+}

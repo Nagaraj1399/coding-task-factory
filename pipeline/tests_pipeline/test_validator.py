@@ -88,6 +88,19 @@ def test_compute_verdict_enforces_oracle_1_baseline_0_and_all_p2p_baseline_pass(
     )
     assert broken_p2p["verified"] is False
 
+    # A feature test that fails with the reference solution -> UNVERIFIED, even at oracle 1.0
+    dropped = validator.compute_verdict(
+        oracle_reward=1.0,
+        baseline_reward=0.0,
+        pass_to_pass=p2p,
+        baseline_passed_ids=p2p,
+        baseline_failed_ids=["tests.test_feature_x::test_new"],
+        reference_failing_feature_tests=["tests.test_feature_x::test_error_path"],
+    )
+    assert dropped["verified"] is False
+    assert dropped["all_feature_tests_pass_on_reference"] is False
+    assert ok["all_feature_tests_pass_on_reference"] is True
+
 
 def test_run_harbor_lint_saves_evidence_and_allows_only_shared_verifier(tmp_path: Path, monkeypatch):
     task_dir = tmp_path / "tasks" / "feat_demo"
