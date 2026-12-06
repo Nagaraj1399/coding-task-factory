@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -38,6 +39,7 @@ GROQ_API_URL = PROVIDERS["groq"]["base_url"] + "chat/completions"
 
 RATE_LIMIT_DEFAULT_WAIT_SEC = 20.0
 RATE_LIMIT_MAX_WAIT_SEC = 90.0
+OVERLOAD_BASE_WAIT_SEC = 15.0
 
 
 class GroqError(Exception):
@@ -138,7 +140,7 @@ def call_chat(
     model: str | None = None,
     response_format_json: bool = True,
     max_retries: int = 3,
-    max_rate_limit_waits: int = 6,
+    max_rate_limit_waits: int = 8,
     timeout_sec: int = 180,
 ) -> str:
     provider = resolve_provider()
@@ -201,6 +203,13 @@ def call_chat(
                 rate_waits += 1
                 time.sleep(_rate_limit_wait(err_body, getattr(exc, "headers", None)))
                 continue  # a rate-limit wait does not use up a retry attempt
+            if exc.code in (502, 503, 504) and rate_waits < max_rate_limit_waits:
+                # The provider is overloaded ("high demand") or briefly down: back off for longer.
+                rate_waits += 1
+                wait = min(OVERLOAD_BASE_WAIT_SEC * rate_waits, RATE_LIMIT_MAX_WAIT_SEC)
+                print(f"{provider} is busy (HTTP {exc.code}); waiting {wait:.0f}s before retrying...", file=sys.stderr)
+                time.sleep(wait)
+                continue
             if exc.code == 413:
                 raise GroqError(
                     f"{provider} rejected the request as too large ({last_error}). The prompt exceeds this "

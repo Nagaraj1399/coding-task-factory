@@ -116,3 +116,33 @@ def test_extract_json_text_handles_fences_and_prose():
     assert json.loads(groq_client.extract_json_text('Here you go:\n{"a": {"b": 2}}\nThanks')) == {"a": {"b": 2}}
     with pytest.raises(json.JSONDecodeError):
         groq_client.extract_json_text("no json here")
+
+
+def test_overloaded_503_backs_off_and_recovers(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "g-key")
+    sleeps = []
+    monkeypatch.setattr(time, "sleep", lambda s: sleeps.append(s))
+    calls = {"n": 0}
+
+    def fake_urlopen(req, timeout=60):
+        calls["n"] += 1
+        if calls["n"] <= 3:
+            raise _http_error(req, 503, b'{"error": {"code": 503, "status": "UNAVAILABLE", "message": "high demand"}}')
+        return _Resp('{"ok": true}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    out = groq_client.call_chat([{"role": "user", "content": "hi"}], max_retries=1)
+    assert json.loads(out) == {"ok": True}
+    assert sleeps == [15.0, 30.0, 45.0]
+
+
+def test_overload_gives_up_after_wait_budget(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "g-key")
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+
+    def fake_urlopen(req, timeout=60):
+        raise _http_error(req, 503, b"high demand")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(groq_client.GroqError, match="503"):
+        groq_client.call_chat([{"role": "user", "content": "hi"}], max_retries=2, max_rate_limit_waits=2)
