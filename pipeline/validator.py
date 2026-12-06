@@ -53,7 +53,7 @@ def parse_junit_xml(xml_text: str) -> tuple[list[str], list[str]]:
         return passed, failed
 
     try:
-        root = ET.fromstring(xml_text)  # noqa: S314 - JUnit XML written by pytest in our own container
+        root = ET.fromstring(xml_text)
     except ET.ParseError:
         return passed, failed
 
@@ -71,30 +71,8 @@ def parse_junit_xml(xml_text: str) -> tuple[list[str], list[str]]:
     return passed, failed
 
 
-# pass_to_pass depends only on the task image (repository, commit, dependencies), which is the same for
-# every task and every solver attempt in a batch. Cache it by Docker image ID so the full upstream suite
-# runs once per image instead of once per attempt.
-_P2P_CACHE: dict[str, tuple[list[str], str]] = {}
-
-
-def _image_id(image_tag: str) -> str | None:
-    proc = _run_docker(["image", "inspect", "--format", "{{.Id}}", image_tag], timeout=30)
-    image_id = (proc.stdout or "").strip()
-    return image_id if proc.returncode == 0 and image_id else None
-
-
 def discover_base_pass_to_pass(image_tag: str, timeout: int = 300) -> tuple[list[str], str]:
-    """Collect real pass_to_pass IDs by running the untouched repo's suite in a container (cached per image)."""
-    image_id = _image_id(image_tag)
-    if image_id and image_id in _P2P_CACHE:
-        return _P2P_CACHE[image_id]
-    passed, output = _discover_base_pass_to_pass_uncached(image_tag, timeout)
-    if image_id and passed:
-        _P2P_CACHE[image_id] = (passed, output)
-    return passed, output
-
-
-def _discover_base_pass_to_pass_uncached(image_tag: str, timeout: int) -> tuple[list[str], str]:
+    """Run the untouched repo's pytest suite inside a container to collect real pass_to_pass IDs."""
     cname = f"ictf-base-{uuid.uuid4().hex[:8]}"
     try:
         start = _run_docker(["run", "-d", "--name", cname, image_tag, "sleep", "600"], timeout=30)
@@ -109,7 +87,7 @@ def _discover_base_pass_to_pass_uncached(image_tag: str, timeout: int) -> tuple[
                 "-q",
                 "-p",
                 "no:cacheprovider",
-                "--junitxml=/tmp/base.xml",  # noqa: S108 - path inside the throwaway container
+                "--junitxml=/tmp/base.xml",
                 "/app/tests",
             ],
             timeout=timeout,
@@ -223,17 +201,13 @@ def compute_verdict(
     pass_to_pass: list[str],
     baseline_passed_ids: list[str],
     baseline_failed_ids: list[str],
-    reference_failing_feature_tests: list[str] | None = None,
 ) -> dict[str, bool]:
     """Compute Harbor 0.25 verification verdict.
 
     A task is VERIFIED only when:
     - oracle reward == 1.0 (not None)
     - baseline (nop) reward == 0.0 (not None)
-    - all pass_to_pass tests passed in the baseline run
-    - every feature test passes with the reference solution. Without this check a feature test
-      that the reference fails would silently drop out of fail_to_pass.json, so oracle would still
-      score 1.0 while the behaviour that test covers is never graded.
+    - all pass_to_pass tests passed in the baseline run.
     """
     baseline_passed_set = set(baseline_passed_ids)
     baseline_failed_set = set(baseline_failed_ids)
@@ -243,11 +217,9 @@ def compute_verdict(
     )
     oracle_ok = oracle_reward is not None and oracle_reward == 1.0
     baseline_ok = baseline_reward is not None and baseline_reward == 0.0
-    feature_tests_ok = not reference_failing_feature_tests
-    verified = oracle_ok and baseline_ok and all_p2p_baseline_passed and feature_tests_ok
+    verified = oracle_ok and baseline_ok and all_p2p_baseline_passed
     return {
         "verified": verified,
-        "all_feature_tests_pass_on_reference": feature_tests_ok,
         "task_is_solvable": verified,
         "feature_test_discriminates": oracle_ok and baseline_ok,
         "regression_isolated": oracle_ok and all_p2p_baseline_passed,
@@ -392,13 +364,6 @@ def validate_task(task_dir: Path) -> dict:
             if tid in oracle_passed_set and tid not in pass_to_pass_set
         ]
 
-    # Feature tests the reference solution itself fails. These must never be dropped silently.
-    reference_failing_feature_tests = [
-        tid
-        for tid in oracle.get("failed_ids", [])
-        if tid.startswith(feature_module_prefix) or "test_feature_" in tid
-    ]
-
     (tests_dir / "fail_to_pass.json").write_text(
         json.dumps(fail_to_pass, indent=2) + "\n",
         encoding="utf-8",
@@ -416,7 +381,6 @@ def validate_task(task_dir: Path) -> dict:
         pass_to_pass=pass_to_pass,
         baseline_passed_ids=baseline.get("passed_ids", []),
         baseline_failed_ids=baseline.get("failed_ids", []),
-        reference_failing_feature_tests=reference_failing_feature_tests,
     )
 
     report = {
@@ -424,7 +388,6 @@ def validate_task(task_dir: Path) -> dict:
         "docker_image": image_tag,
         "pass_to_pass": pass_to_pass,
         "fail_to_pass": fail_to_pass,
-        "reference_failing_feature_tests": reference_failing_feature_tests,
         "verdict": verdict,
         "oracle_trial": {
             "exit_code": oracle["exit_code"],

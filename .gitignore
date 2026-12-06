@@ -9,5 +9,3 @@ coverage/
 
 __pycache__/
 *.pyc
-
-harbor_out/

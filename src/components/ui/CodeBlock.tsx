@@ -13,7 +13,7 @@ export function CodeBlock({ code, wrap = false, lineNumbers = false, maxHeight =
   const lines = code.replace(/\n$/, '').split('\n');
   return (
     <div
-      role="region"
+      role={label ? 'region' : undefined}
       aria-label={label}
       tabIndex={label ? 0 : undefined}
       className={`bg-code-surface text-on-code-surface rounded-xs font-code text-code overflow-auto ${HEIGHTS[maxHeight]}`}

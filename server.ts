@@ -668,13 +668,6 @@ function safeReadFile(filePath: string): string | null {
   return null;
 }
 
-const SAFE_FEATURE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
-
-/** A task folder name: one path segment of letters, digits, '_', '.', '-' and never '..'. */
-function isSafeFeatureId(featureId: string): boolean {
-  return SAFE_FEATURE_ID.test(featureId) && !featureId.includes('..');
-}
-
 function safeResolveWorkspaceDir(rawDir: string): string | null {
   const root = path.resolve(process.cwd());
   const cleaned = rawDir.trim().replace(/^\/+/, '');
@@ -925,8 +918,7 @@ function loadRealWorkspaceResults(requestedOutDir?: string): {
     const discoveredFeatureIds: string[] = [];
     const jsonlByFeature = new Map<string, Record<string, unknown>>();
     for (const row of jsonlRows) {
-      // feature_id becomes a folder name below, so accept only safe single-segment ids.
-      if (typeof row.feature_id === 'string' && isSafeFeatureId(row.feature_id)) {
+      if (typeof row.feature_id === 'string' && row.feature_id) {
         discoveredFeatureIds.push(row.feature_id);
         jsonlByFeature.set(row.feature_id, row);
       }
@@ -1273,14 +1265,7 @@ function listRealEvidenceFiles(): {
 
 async function startServer() {
   const app = express();
-  app.disable('x-powered-by');
-  app.use(express.json({ limit: '256kb' }));
-  app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    next();
-  });
+  app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'coding-task-factory' });
@@ -1354,27 +1339,17 @@ async function startServer() {
     res.json({ data_source: 'demo', checks: runResilienceChecks() });
   });
 
-  // Runs the pipeline's own test suite. Only one run at a time, and the docker/live suites (which can
-  // start containers or spend model quota) only when the host opts in with ALLOW_LIVE_TESTS=1.
-  let pythonTestsRunning = false;
   app.post('/api/tests/run-python', (req, res) => {
-    const offline = 'not live and not docker';
-    const allowLive = process.env.ALLOW_LIVE_TESTS === '1';
-    const allowedMarkers = new Set(allowLive ? [offline, 'docker', 'live', 'all'] : [offline]);
-    const requested = String(req.body?.marker ?? offline);
-    const marker = allowedMarkers.has(requested) ? requested : offline;
-    if (pythonTestsRunning) {
-      return res.status(429).json({ error: 'A test run is already in progress. Try again when it finishes.' });
-    }
+    const allowedMarkers = new Set(['not live and not docker', 'docker', 'live', 'all']);
+    const requested = String(req.body?.marker ?? 'not live and not docker');
+    const marker = allowedMarkers.has(requested) ? requested : 'not live and not docker';
     const runnerPath = path.resolve(process.cwd(), 'pipeline', 'tests_pipeline', 'run_suite.py');
 
-    pythonTestsRunning = true;
     execFile(
       'python3',
       [runnerPath, marker, '--json'],
-      { cwd: process.cwd(), timeout: 30000, maxBuffer: 4 * 1024 * 1024 },
+      { cwd: process.cwd(), timeout: 30000 },
       (err, stdout, stderr) => {
-        pythonTestsRunning = false;
         if (stdout && stdout.trim().startsWith('{')) {
           try {
             const parsed = JSON.parse(stdout);

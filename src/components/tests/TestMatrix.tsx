@@ -47,7 +47,7 @@ export function TestMatrix({ groups }: Readonly<TestMatrixProps>) {
                       ) : t.status === 'FAILED' ? (
                         <CircleX className="size-[16px] mt-[2px] shrink-0 text-error" aria-label={STATUS_LABELS.failed} />
                       ) : (
-                        <CircleMinus className="size-[16px] mt-[2px] shrink-0 text-outline" aria-label={STATUS_LABELS.skipped} />
+                        <CircleMinus className="size-[16px] mt-[2px] shrink-0 text-on-surface-variant" aria-label={STATUS_LABELS.skipped} />
                       )}
                       <span className="min-w-0">
                         {readable(t.name)}

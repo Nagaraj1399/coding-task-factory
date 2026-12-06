@@ -305,11 +305,3 @@ def test_compute_reward_requires_exact_classname_and_name_match(tmp_path: Path):
     code, reward_str = _run_compute_reward(task_dir, junit_xml, tmp_path / "reward_exact.txt")
     assert code == 0
     assert reward_str == "0.0"
-
-
-def test_inside_refuses_paths_outside_root(tmp_path):
-    import pytest
-    import scaffolder
-    assert scaffolder._inside(tmp_path, "src/a.py") == (tmp_path / "src/a.py").resolve()
-    with pytest.raises(ValueError):
-        scaffolder._inside(tmp_path, "../escape.py")

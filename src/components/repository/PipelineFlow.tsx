@@ -134,7 +134,7 @@ export function PipelineFlow(_props: Readonly<PipelineFlowProps>) {
             <text x="14" y="61" fill="#556070" fontFamily="Archivo Variable, Archivo, system-ui, sans-serif" fontSize="11">
               ClickAdapter AST + Groq
             </text>
-            <text x="14" y="75" fill="#6B7686" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
+            <text x="14" y="75" fill="#556070" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
               openai/gpt-oss-120b
             </text>
           </g>
@@ -174,7 +174,7 @@ export function PipelineFlow(_props: Readonly<PipelineFlowProps>) {
             <text x="14" y="61" fill="#556070" fontFamily="Archivo Variable, Archivo, system-ui, sans-serif" fontSize="11">
               Case/whitespace canonical check
             </text>
-            <text x="14" y="75" fill="#6B7686" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
+            <text x="14" y="75" fill="#556070" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
               5 distinct Click subsystems
             </text>
           </g>
@@ -243,7 +243,7 @@ export function PipelineFlow(_props: Readonly<PipelineFlowProps>) {
             <text x="14" y="61" fill="#556070" fontFamily="Archivo Variable, Archivo, system-ui, sans-serif" fontSize="11">
               10-file bundle · clean instruction.md
             </text>
-            <text x="14" y="76" fill="#6B7686" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
+            <text x="14" y="76" fill="#556070" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
               Dockerfile + pytest==9.2.0
             </text>
           </g>
@@ -263,7 +263,7 @@ export function PipelineFlow(_props: Readonly<PipelineFlowProps>) {
             <text x="14" y="61" fill="#556070" fontFamily="Archivo Variable, Archivo, system-ui, sans-serif" fontSize="11">
               Container pytest JUnit XML runs
             </text>
-            <text x="14" y="76" fill="#6B7686" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
+            <text x="14" y="76" fill="#556070" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
               writes pass_to_pass &amp; fail_to_pass
             </text>
           </g>
@@ -296,7 +296,7 @@ export function PipelineFlow(_props: Readonly<PipelineFlowProps>) {
           {/* Stage 7: Harbor nop / oracle */}
           <g transform="translate(576, 212)">
             <rect width="232" height="88" rx="8" fill="#DDF0E5" stroke="#8CC4A5" strokeWidth="1.5" />
-            <text x="14" y="23" fill="#1E7F4F" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10" fontWeight="700">
+            <text x="14" y="23" fill="#0F4A2D" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10" fontWeight="700">
               07  Harbor nop / oracle
             </text>
             <text x="14" y="44" fill="#16233A" fontFamily="Archivo Variable, Archivo, system-ui, sans-serif" fontSize="13" fontWeight="700">
@@ -305,7 +305,7 @@ export function PipelineFlow(_props: Readonly<PipelineFlowProps>) {
             <text x="14" y="61" fill="#556070" fontFamily="Archivo Variable, Archivo, system-ui, sans-serif" fontSize="11">
               nop == 0.0 · oracle == 1.0
             </text>
-            <text x="14" y="76" fill="#1E7F4F" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
+            <text x="14" y="76" fill="#0F4A2D" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
               harbor lint → evidence/&lt;id&gt;/
             </text>
           </g>
@@ -316,7 +316,7 @@ export function PipelineFlow(_props: Readonly<PipelineFlowProps>) {
           {/* Stage 8: Mutation Testing */}
           <g transform="translate(852, 212)">
             <rect width="244" height="88" rx="8" fill="#DDF0E5" stroke="#8CC4A5" strokeWidth="1.5" />
-            <text x="14" y="23" fill="#1E7F4F" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10" fontWeight="700">
+            <text x="14" y="23" fill="#0F4A2D" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10" fontWeight="700">
               08  Mutation testing
             </text>
             <text x="14" y="44" fill="#16233A" fontFamily="Archivo Variable, Archivo, system-ui, sans-serif" fontSize="13" fontWeight="700">
@@ -325,7 +325,7 @@ export function PipelineFlow(_props: Readonly<PipelineFlowProps>) {
             <text x="14" y="61" fill="#556070" fontFamily="Archivo Variable, Archivo, system-ui, sans-serif" fontSize="11">
               Mutates reference patch; verifies
             </text>
-            <text x="14" y="76" fill="#1E7F4F" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
+            <text x="14" y="76" fill="#0F4A2D" fontFamily="IBM Plex Mono, ui-monospace, monospace" fontSize="10">
               mutants caught / total → evidence/
             </text>
           </g>

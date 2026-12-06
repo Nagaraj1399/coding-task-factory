@@ -98,6 +98,11 @@
     outline: 2px solid var(--color-secondary);
     outline-offset: 2px;
   }
+
+  .bg-inverse-surface :focus-visible,
+  .bg-code-surface :focus-visible {
+    outline-color: var(--color-inverse-on-surface);
+  }
 }
 
 @layer utilities {
