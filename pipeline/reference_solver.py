@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import tempfile
 
+import groq_client
 from groq_client import call_chat
 from ictf_config import (
     DEFAULT_BASE_COMMIT,
@@ -58,11 +59,45 @@ def _repo_modules(repo_summary) -> dict[str, str]:
     return dict(modules) if isinstance(modules, dict) else {}
 
 
+# Groq's free tier allows 8,000 tokens per minute, so prompts for it are kept well below that.
+GROQ_CONTEXT_CHARS = 7000
+GROQ_FAILURE_CHARS = 1200
+GROQ_MAX_PROMPT_CHARS = 20000  # ~5,000 tokens, leaving room for the reply
+
+
+def _provider_limits() -> tuple[int, int, int | None]:
+    """(context chars, failure-feedback chars, max prompt chars) for the active provider."""
+    try:
+        provider = groq_client.resolve_provider()
+    except groq_client.GroqError:
+        provider = "gemini"
+    if provider == "groq":
+        return GROQ_CONTEXT_CHARS, GROQ_FAILURE_CHARS, GROQ_MAX_PROMPT_CHARS
+    return DEFAULT_SOLVER_CONTEXT_CHARS, MAX_FAILURE_CHARS, None
+
+
 def _build_prompt(
     spec: dict,
     repo_summary,
     previous_failure_output: str | None = None,
-    context_chars: int = DEFAULT_SOLVER_CONTEXT_CHARS,
+    context_chars: int | None = None,
+) -> str:
+    default_context, failure_chars, max_prompt = _provider_limits()
+    budget = context_chars if context_chars is not None else default_context
+    prompt = _assemble_prompt(spec, repo_summary, previous_failure_output, budget, failure_chars)
+    # Shrink the code context until the prompt fits a small-limit provider.
+    while max_prompt is not None and len(prompt) > max_prompt and budget > 2000:
+        budget = int(budget * 0.7)
+        prompt = _assemble_prompt(spec, repo_summary, previous_failure_output, budget, failure_chars)
+    return prompt
+
+
+def _assemble_prompt(
+    spec: dict,
+    repo_summary,
+    previous_failure_output: str | None,
+    context_chars: int,
+    failure_chars: int,
 ) -> str:
     modules = _repo_modules(repo_summary)
     if modules:
@@ -122,7 +157,7 @@ def _build_prompt(
         sections.extend([
             "",
             "Your previous attempt failed with this output:",
-            _truncate_failure(previous_failure_output),
+            _truncate_failure(previous_failure_output, limit=failure_chars),
             "Fix the edits and/or the feature tests so the feature tests fail on the untouched repository "
             "and pass after your edits, with all existing tests still passing.",
         ])

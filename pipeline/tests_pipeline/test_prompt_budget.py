@@ -128,3 +128,16 @@ def test_solver_prompt_always_shows_package_init_and_explains_append():
 def test_feature_ids_are_normalized_to_snake_case():
     assert task_ideator.normalize_feature_id("core-mutually-exclusive Option Groups!") == "core_mutually_exclusive_option_groups"
     assert task_ideator.normalize_feature_id("") == "feature"
+
+
+def test_groq_prompts_are_trimmed_to_fit_its_token_limit(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    modules = {f"src/pkg/m{i}.py": f"class C{i}:\n" + "".join(f"    def f{j}(self):\n        return {j}\n" for j in range(120)) for i in range(4)}
+    summary = SimpleNamespace(modules=modules, package_dir="src/pkg", test_dir="tests")
+    spec = {"feature_id": "f", "requirements": [" ".join(f"C{i}.f{j}" for i in range(4) for j in range(0, 120, 3))]}
+    failure = "E   AssertionError\n" * 5000
+    prompt = reference_solver._build_prompt(spec, summary, previous_failure_output=failure)
+    assert len(prompt) <= reference_solver.GROQ_MAX_PROMPT_CHARS
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    assert len(reference_solver._build_prompt(spec, summary, previous_failure_output=failure)) > len(prompt)
