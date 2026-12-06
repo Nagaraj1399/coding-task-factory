@@ -13,6 +13,7 @@ from ictf_config import (
     DEFAULT_REPO_URL,
     DEFAULT_TEST_COMMAND,
 )
+import code_context
 import scaffolder
 import validator
 
@@ -28,48 +29,101 @@ class ReferenceAttempt:
     fail_to_pass: list[str] = field(default_factory=list)
 
 
+MAX_FAILURE_CHARS = 4000
+DEFAULT_SOLVER_CONTEXT_CHARS = 16000
+
+
+def _truncate_failure(output: str, limit: int = MAX_FAILURE_CHARS) -> str:
+    """Keep failure feedback small: the failing-test lines plus the tail of the log."""
+    if len(output) <= limit:
+        return output
+    key_lines = [
+        line for line in output.splitlines()
+        if line.startswith(("FAILED", "ERROR", "E ")) or "Error" in line or "assert" in line
+    ][:40]
+    head = "\n".join(key_lines)[: limit // 2]
+    tail = output[-(limit - len(head) - 40):]
+    return f"{head}\n... (log truncated) ...\n{tail}"
+
+
+def _repo_modules(repo_summary) -> dict[str, str]:
+    modules = getattr(repo_summary, "modules", None)
+    return dict(modules) if isinstance(modules, dict) else {}
+
+
 def _build_prompt(
     spec: dict,
     repo_summary,
     previous_failure_output: str | None = None,
+    context_chars: int = DEFAULT_SOLVER_CONTEXT_CHARS,
 ) -> str:
+    modules = _repo_modules(repo_summary)
+    if modules:
+        context, touched = code_context.build_context(spec, modules, budget_chars=context_chars)
+        context_block = context or "(No matching symbols found; inspect the package layout below.)"
+        layout = ", ".join(sorted(modules)[:40])
+    else:
+        context_block, touched, layout = str(repo_summary)[:context_chars], [], ""
+
+    package = getattr(repo_summary, "package_dir", "") or "the package"
+    test_dir = getattr(repo_summary, "test_dir", "tests") or "tests"
+    feature_id = spec.get("feature_id", "")
     sections = [
-        f"Feature ID: {spec.get('feature_id', '')}",
+        f"Feature ID: {feature_id}",
         f"Title: {spec.get('title', '')}",
         f"Variation Axis: {spec.get('varies_axis', '')}",
+        f"Context: {spec.get('context', '')}",
         "Requirements:",
         *(f"- {req}" for req in spec.get("requirements", [])),
         "Acceptance Criteria:",
         *(f"- {ac}" for ac in spec.get("acceptance_criteria", [])),
+        "Public API the tests will use:",
+        *(f"- {sig}" for sig in spec.get("public_api_signatures", [])),
+        "",
         "Constraints:",
+        "- Implement the feature as a minimal, focused change. Do not reformat or rewrite unrelated code.",
         "- Tests MUST run completely offline with zero network calls and zero external credentials.",
-        "- Do not break existing regression tests in the target repository.",
-        "Repository Summary:",
-        str(repo_summary),
-        (
-            "Respond strictly with JSON: "
-            '{"files": {"relative/path.py": "<full replacement content>"}, '
-            '"feature_test_code": "<pytest file content>"}'
-        ),
+        "- Do not break any existing regression test in the repository.",
+        f"- Write 3 to 6 pytest functions for the feature in a single file that will be saved as "
+        f"{test_dir}/test_feature_{feature_id}.py. Import from the package's public API and use "
+        "click.testing.CliRunner for command behaviour. Cover the normal case, edge cases and invalid input.",
+        "",
+        f"Relevant code from {package} (only the parts this feature touches; omitted bodies are marked):",
+        context_block,
     ]
+    if layout:
+        sections += ["", f"Package files: {layout}"]
+    sections += [
+        "",
+        "Respond with strict JSON only, no prose, in exactly this shape:",
+        '{"edits": [{"path": "src/pkg/module.py", "search": "<exact existing lines>", "replace": "<new lines>"}], '
+        '"new_files": {}, "feature_test_code": "<complete pytest file content>"}',
+        "Rules for edits: 'search' must be copied exactly from the code shown (same indentation) and must match "
+        "exactly one place in that file; keep each search short (a few lines) but unique; use several edits for "
+        "several places. Use new_files only for brand-new modules.",
+    ]
+    if touched:
+        sections.append(f"Files you are most likely to edit: {', '.join(touched)}")
     if previous_failure_output:
         sections.extend([
             "",
-            "Previous attempt failed validation with output:",
-            previous_failure_output,
-            "Fix the implementation and/or feature_test_code so all Oracle and Baseline assertions pass.",
+            "Your previous attempt failed with this output:",
+            _truncate_failure(previous_failure_output),
+            "Fix the edits and/or the feature tests so the feature tests fail on the untouched repository "
+            "and pass after your edits, with all existing tests still passing.",
         ])
     return "\n".join(sections)
 
 
-def _call_llm_for_reference(prompt: str, model: str = "openai/gpt-oss-120b") -> dict:
+def _call_llm_for_reference(prompt: str, model: str | None = None) -> dict:
     raw = call_chat(
         messages=[
             {
                 "role": "system",
                 "content": (
-                    "You are a senior Python engineer synthesizing complete reference implementations "
-                    "and offline pytest feature tests for Harbor 0.25 coding benchmark tasks. Output strict JSON only."
+                    "You are a senior Python engineer writing minimal reference implementations "
+                    "and offline pytest feature tests for Harbor 0.25 coding benchmark tasks. "
+                    "You reply with strict JSON only."
                 ),
             },
             {"role": "user", "content": prompt},
@@ -78,16 +132,26 @@ def _call_llm_for_reference(prompt: str, model: str = "openai/gpt-oss-120b") -> 
         response_format_json=True,
     )
     payload = json.loads(raw)
-    if not isinstance(payload.get("files"), dict) or not isinstance(payload.get("feature_test_code"), str):
-        raise ValueError("LLM response missing required 'files' dict or 'feature_test_code' string.")
+    has_edits = isinstance(payload.get("edits"), list)
+    has_files = isinstance(payload.get("files"), dict)
+    if not (has_edits or has_files) or not isinstance(payload.get("feature_test_code"), str):
+        raise ValueError("Model response must contain an 'edits' list (or 'files' dict) and a 'feature_test_code' string.")
     return payload
+
+
+def _candidate_files(candidate: dict, repo_summary) -> dict[str, str]:
+    """Turn a model reply into full new file contents for the scaffolder."""
+    if isinstance(candidate.get("edits"), list):
+        modules = _repo_modules(repo_summary)
+        return code_context.apply_edits(modules, candidate["edits"], candidate.get("new_files") or {})
+    return dict(candidate.get("files") or {})
 
 
 def generate_reference(
     spec: dict,
     repo_summary,
     max_attempts: int = 3,
-    model: str = "openai/gpt-oss-120b",
+    model: str | None = None,
 ) -> ReferenceAttempt:
     previous_failure: str | None = None
     last_files: dict[str, str] = {}
@@ -103,8 +167,12 @@ def generate_reference(
 
     for attempt in range(1, max_attempts + 1):
         prompt = _build_prompt(spec, repo_summary, previous_failure_output=previous_failure)
-        candidate = _call_llm_for_reference(prompt, model=model)
-        last_files = dict(candidate["files"])
+        try:
+            candidate = _call_llm_for_reference(prompt, model=model)
+            last_files = _candidate_files(candidate, repo_summary)
+        except (code_context.EditError, ValueError) as exc:
+            previous_failure = f"Your reply could not be applied: {exc}"
+            continue
         last_test_code = str(candidate["feature_test_code"])
 
         with tempfile.TemporaryDirectory(prefix="ictf_trial_") as tmpdir:

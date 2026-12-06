@@ -17,11 +17,13 @@ Before running live generation or Harbor validation, verify the following prereq
 2. **Python 3.11+** (`tomllib` stdlib support; zero third-party runtime dependencies for the core pipeline)
 3. **git** available on `PATH`
 4. **Harbor `0.25.*`** installed (`pip install "harbor==0.25.*"`)
-5. **Model API key** exported in an environment variable — by default:
+5. **Model API key** exported in an environment variable. Gemini is the default when its key is set:
    ```bash
-   export GROQ_API_KEY="your-groq-api-key"
+   export GEMINI_API_KEY="your-gemini-api-key"   # from https://aistudio.google.com/apikey
    ```
-   (Default model: `openai/gpt-oss-120b` via Groq Chat Completions API; override via `--model` or TOML config.)
+   - Default model: `gemini-3.8-flash` through Gemini's OpenAI-compatible API. Override with `--model` or `LLM_MODEL`.
+   - Groq also works: `export GROQ_API_KEY=...` and pass `--provider groq` (default model `openai/gpt-oss-120b`).
+   - The CLI prints the model and provider it uses before starting. Rate-limit responses (HTTP 429) are waited out and retried automatically.
 
 ---
 

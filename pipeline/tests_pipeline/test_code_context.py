@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import pytest
+
+import code_context
+
+MODULE = '''import os
+
+
+class Widget:
+    """A widget."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def render(self):
+        return f"<{self.name}>"
+
+    def resize(self, size):
+        return size * 2
+
+
+def helper(value):
+    return value + 1
+
+
+def unrelated():
+    return "x" * 500
+'''
+
+
+def test_build_context_includes_mentioned_methods_and_outlines_the_rest():
+    spec = {"title": "Widget borders", "requirements": ["Change Widget.render to add a border"]}
+    text, touched = code_context.build_context(spec, {"pkg/widget.py": MODULE})
+    assert touched == ["pkg/widget.py"]
+    assert 'return f"<{self.name}>"' in text  # render body included
+    assert "def resize(self, size):  # ... body omitted ..." in text
+    assert "unrelated" not in text
+
+
+def test_build_context_respects_budget():
+    big = {f"pkg/m{i}.py": f"def fn{i}():\n" + "    x = 1\n" * 400 for i in range(5)}
+    spec = {"requirements": [" ".join(f"fn{i}" for i in range(5))]}
+    text, _ = code_context.build_context(spec, big, budget_chars=3000)
+    assert len(text) <= 3000 + 200
+
+
+def test_apply_edits_replaces_exactly_once():
+    out = code_context.apply_edits(
+        {"pkg/widget.py": MODULE},
+        [{"path": "pkg/widget.py", "search": "        return size * 2", "replace": "        return size * 3"}],
+    )
+    assert "return size * 3" in out["pkg/widget.py"]
+    assert "return size * 2" not in out["pkg/widget.py"]
+
+
+def test_apply_edits_rejects_missing_and_ambiguous_search():
+    mods = {"pkg/widget.py": MODULE}
+    with pytest.raises(code_context.EditError, match="not found"):
+        code_context.apply_edits(mods, [{"path": "pkg/widget.py", "search": "nope", "replace": "x"}])
+    with pytest.raises(code_context.EditError, match=r"matches \d+ places"):
+        code_context.apply_edits(mods, [{"path": "pkg/widget.py", "search": "return", "replace": "yield"}])
+    with pytest.raises(code_context.EditError, match="not a file"):
+        code_context.apply_edits(mods, [{"path": "pkg/other.py", "search": "a", "replace": "b"}])
+
+
+def test_apply_edits_chains_edits_and_adds_new_files():
+    out = code_context.apply_edits(
+        {"pkg/widget.py": MODULE},
+        [
+            {"path": "pkg/widget.py", "search": "def helper(value):", "replace": "def helper(value, step=1):"},
+            {"path": "pkg/widget.py", "search": "    return value + 1", "replace": "    return value + step"},
+        ],
+        {"pkg/new.py": "X = 1\n"},
+    )
+    assert "def helper(value, step=1):\n    return value + step" in out["pkg/widget.py"]
+    assert out["pkg/new.py"] == "X = 1\n"

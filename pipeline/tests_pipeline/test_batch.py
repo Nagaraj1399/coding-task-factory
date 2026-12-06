@@ -184,3 +184,26 @@ def test_run_batch_result_task_count_matches_config(tmp_path: Path, monkeypatch)
     result = batch.run_batch(cfg)
     assert len(result.tasks) == 3
     assert [t.varies_axis for t in result.tasks] == ["axis-1", "axis-2", "axis-3"]
+
+
+def test_run_batch_does_not_send_repository_test_names_as_used_axes(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(batch, "ensure_docker_available", lambda: None)
+    monkeypatch.setattr(validator, "run_harbor_lint", lambda task_dir: {"available": False, "passed": True})
+    seen_used = []
+
+    def fake_propose(summary, used):
+        seen_used.append(list(used))
+        return {"feature_id": f"f{len(seen_used)}", "varies_axis": f"axis-{len(seen_used)}"}
+
+    monkeypatch.setattr(task_ideator, "propose_task", fake_propose)
+    monkeypatch.setattr(
+        reference_solver,
+        "generate_reference",
+        lambda **kwargs: reference_solver.ReferenceAttempt(
+            files={}, feature_test_code="", attempts_used=1, verified=True, last_failure_output=None
+        ),
+    )
+    monkeypatch.setattr(scaffolder, "scaffold_task", lambda **kwargs: (kwargs["out_dir"] / kwargs["spec"]["feature_id"]))
+    cfg = PipelineConfig(repo_root="sample_repo", adapter="shelfkeeper_demo", task_count=2, out_dir=str(tmp_path / "out"))
+    batch.run_batch(cfg)
+    assert seen_used == [[], ["axis-1"]]

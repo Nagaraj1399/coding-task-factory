@@ -130,8 +130,10 @@ def run_batch(config: PipelineConfig) -> BatchResult:
     out_root = Path(config.out_dir)
     out_root.mkdir(parents=True, exist_ok=True)
 
-    used_axes = list(getattr(summary, "used_axes", []))
-    seen_normalized = {_normalize_axis(ax) for ax in used_axes}
+    # Variation is enforced between the tasks of this batch. The repository's own test
+    # names are not variation axes, and listing all of them overflows the model prompt.
+    used_axes: list[str] = []
+    seen_normalized: set[str] = set()
     repo_name = getattr(summary, "repo_name", "") or None
     outcomes: list[TaskOutcome] = []
 

@@ -21,14 +21,16 @@ The factory executes an 8-stage deterministic-gated pipeline (matching the expor
 ### Stage-by-Stage Responsibilities
 
 1. **Ideator (`pipeline/task_ideator.py` + `pipeline/adapters/click_adapter.py`)**:
-   - Inspects the target checkout (`pallets/click` at `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`) using Python's `ast` module to extract every module, class, and function under `src/click/`, plus existing pytest test names under `tests/`.
-   - Prompts `openai/gpt-oss-120b` (via Groq JSON mode) to propose a self-contained feature specification (`feature_id`, `title`, `context`, `varies_axis`, `requirements`, `acceptance_criteria`, `public_api_signatures`, `feature_test_ideas`, `regression_risk_notes`).
+   - Inspects the target checkout (`pallets/click` at `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1`) using Python's `ast` module, then sends a **compact** overview: public classes and functions per module (capped at ~3,000 characters), test files with counts only, the covered-areas list, and the axes already used in this batch. The idea prompt is ~1,500 tokens.
+   - Prompts the model (default `gemini-3.8-flash`; Groq `openai/gpt-oss-120b` also supported) to propose a self-contained feature specification (`feature_id`, `title`, `context`, `varies_axis`, `requirements`, `acceptance_criteria`, `public_api_signatures`, `feature_test_ideas`, `regression_risk_notes`).
 2. **Novelty Check (`pipeline/task_ideator.py`)**:
    - Enforces Track 1 scope rules deterministically before any code is generated: rejects bug-fix proposals, security exploits, network/credential dependencies, and features already covered by upstream Click (`CLICK_COVERED_FEATURE_AREAS`).
 3. **Variation Guard (`pipeline/batch.py`)**:
-   - Canonicalizes `varies_axis` (lowercase + whitespace collapse) and rejects duplicates against both seed/upstream axes and previously accepted tasks in the batch, retrying ideation up to `max_ideation_retries` before raising `VariationExhaustedError`.
+   - Canonicalizes `varies_axis` (lowercase + whitespace collapse) and rejects duplicates against previously accepted tasks in the batch, retrying ideation up to `max_ideation_retries` before raising `VariationExhaustedError`.
 4. **Reference Solver with Self-Healing Retries (`pipeline/reference_solver.py`)**:
-   - Generates candidate source edits and `tests/test_feature_<feature_id>.py`, synthesizes a clean unified diff (`solution/solution.patch`) against `base_commit`, and tests it inside a throwaway Docker container.
+   - **Targeted context (`pipeline/code_context.py`)**: indexes every class and function with `ast`, and sends only the symbols the task mentions (mentioned methods in full, other methods as one-line signatures), capped at ~16,000 characters. For click this cuts the solver prompt from ~126,000 tokens (whole package) to ~2,000-4,500 tokens.
+   - **Edit format**: the model returns small search-and-replace edits (each `search` must match exactly once) plus `tests/test_feature_<feature_id>.py`; edits that do not apply are fed back to the model as a retry reason.
+   - Synthesizes a clean unified diff (`solution/solution.patch`) against `base_commit`, and tests it inside a throwaway Docker container.
    - When an attempt fails, the exact pytest failure output is injected into the next retry prompt (up to `max_attempts`, default 3) so the solver repairs edge cases automatically (e.g., `maxsplit=1` on `KEY=VALUE`, or avoiding duplicate rows in `Group.format_commands`).
 5. **Package Writer (`pipeline/scaffolder.py`)**:
    - Emits the exact 10-file Harbor `0.25.*` (`schema_version = "1.4"`) bundle:
@@ -106,12 +108,12 @@ Earlier prototypes used AST parsing to list test functions, which misses paramet
 ## 5. Model Choices
 
 ### Runtime Pipeline LLM (Task Ideation & Reference Generation)
-- **Model**: `openai/gpt-oss-120b` served via **Groq Chat Completions API** (`GROQ_API_KEY`).
-- **Why**: Low latency for multi-turn structured JSON ideation and iterative self-healing patch retries, strong Python + pytest diff generation quality, and strict JSON-object response support wrapped by `pipeline/groq_client.py` (exponential backoff on HTTP 5xx, zero retries on 4xx, explicit `User-Agent`, strict JSON parsing).
-- **Configurability**: Swappable at runtime via `--model <model-id>` or TOML config without changing pipeline code.
+- **Default model**: `gemini-3.8-flash` through Gemini's OpenAI-compatible endpoint (`GEMINI_API_KEY`).
+- **Alternative**: `openai/gpt-oss-120b` on Groq (`GROQ_API_KEY`, `--provider groq`). Groq's free tier allows 8,000 tokens per minute, which the original whole-repository prompts exceeded; that is why prompts were made compact and Gemini became the default.
+- **Client (`pipeline/groq_client.py`)**: provider chosen by `LLM_PROVIDER` or by which key is set; `LLM_MODEL` / `--model` override the model; HTTP 429 rate limits are waited out (using `Retry-After` or the "try again in Ns" hint) without using up retries; HTTP 413 stops with an explanation; 5xx errors back off and retry; JSON is extracted even when the reply wraps it in code fences or prose.
 
 ### Engineering & Build Agents
-- **Coding Agents**: Built and iteratively hardened with AI coding assistants (Gemini / Claude / Codex-class coding agents) to design the Harbor 0.25 scaffolder, write the 55-test offline verification suite, debug real `pallets/click` JUnit XML skip/xfail edge cases, and build the inspection dashboard. Every generated pipeline invariant is backed by deterministic automated tests (`pipeline/tests_pipeline/run_suite.py`).
+- **Coding Agents**: Built and iteratively hardened with AI coding assistants (Gemini / Claude / Codex-class coding agents) to design the Harbor 0.25 scaffolder, write the 73-test offline verification suite, debug real `pallets/click` JUnit XML skip/xfail edge cases, and build the inspection dashboard. Every generated pipeline invariant is backed by deterministic automated tests (`pipeline/tests_pipeline/run_suite.py`).
 
 ---
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import json
 from pathlib import Path
 import sys
@@ -8,6 +9,7 @@ from typing import Sequence
 
 import batch
 from batch import BatchResult, DockerUnavailableError, VariationExhaustedError, run_batch
+import groq_client
 from groq_client import GroqError
 from ictf_config import (
     ConfigError,
@@ -89,7 +91,17 @@ def _build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--test-dir", default=DEFAULT_TEST_DIR, help="Test directory relative to repo root.")
     gen.add_argument("--count", type=int, default=DEFAULT_TASK_COUNT, help="Number of tasks to generate (default: 5).")
     gen.add_argument("--out", default="tasks", help="Output directory for Harbor task folders.")
-    gen.add_argument("--model", default="openai/gpt-oss-120b", help="Groq model identifier.")
+    gen.add_argument(
+        "--model",
+        default=None,
+        help="Model id. Default: gemini-3.8-flash with Gemini, openai/gpt-oss-120b with Groq (or set LLM_MODEL).",
+    )
+    gen.add_argument(
+        "--provider",
+        choices=sorted(groq_client.PROVIDERS),
+        default=None,
+        help="Model provider. Default: gemini if GEMINI_API_KEY is set, else groq (or set LLM_PROVIDER).",
+    )
     gen.add_argument("--adapter", default=DEFAULT_ADAPTER, help="Repository adapter name (default: click).")
     gen.add_argument("--repo-url", default=DEFAULT_REPO_URL, help="Upstream Git repository URL.")
     gen.add_argument("--base-commit", default=DEFAULT_BASE_COMMIT, help="Full 40-char git commit SHA.")
@@ -108,7 +120,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not args.config and not args.repo:
             parser.error("generate requires either --config PATH or --repo PATH")
 
+        if args.provider:
+            os.environ["LLM_PROVIDER"] = args.provider
+        if args.model:
+            os.environ["LLM_MODEL"] = args.model
+
         try:
+            provider = groq_client.resolve_provider()
+            print(
+                f"Model: {groq_client.resolve_model(args.model, provider)} via {provider}",
+                file=sys.stderr,
+            )
             if args.config:
                 config = load_config(args.config)
             else:
@@ -119,7 +141,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     package_dir=args.package_dir,
                     test_dir=args.test_dir,
                     task_count=args.count,
-                    model=args.model,
+                    model=args.model or groq_client.PROVIDERS[provider]["default_model"],
                     out_dir=args.out,
                     max_ideation_retries=args.max_ideation_retries,
                     adapter=args.adapter,
