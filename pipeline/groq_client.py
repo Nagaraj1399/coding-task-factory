@@ -40,6 +40,7 @@ GROQ_API_URL = PROVIDERS["groq"]["base_url"] + "chat/completions"
 RATE_LIMIT_DEFAULT_WAIT_SEC = 20.0
 RATE_LIMIT_MAX_WAIT_SEC = 90.0
 OVERLOAD_BASE_WAIT_SEC = 15.0
+DEFAULT_TIMEOUT_SEC = 300
 
 
 class GroqError(Exception):
@@ -141,11 +142,16 @@ def call_chat(
     response_format_json: bool = True,
     max_retries: int = 3,
     max_rate_limit_waits: int = 8,
-    timeout_sec: int = 180,
+    timeout_sec: int | None = None,
 ) -> str:
     provider = resolve_provider()
     api_key = _api_key(provider)
     effective_model = resolve_model(model, provider)
+    if timeout_sec is None:
+        try:
+            timeout_sec = int(os.environ.get("LLM_TIMEOUT_SEC", "") or DEFAULT_TIMEOUT_SEC)
+        except ValueError:
+            timeout_sec = DEFAULT_TIMEOUT_SEC
 
     body: dict = {
         "model": effective_model,
@@ -155,6 +161,9 @@ def call_chat(
     # Groq supports JSON mode; for Gemini the prompt asks for JSON and the reply is parsed.
     if response_format_json and provider == "groq":
         body["response_format"] = {"type": "json_object"}
+    reasoning_effort = os.environ.get("LLM_REASONING_EFFORT", "").strip()
+    if reasoning_effort:
+        body["reasoning_effort"] = reasoning_effort
 
     payload_bytes = json.dumps(body).encode("utf-8")
     url = _endpoint(provider)
@@ -218,7 +227,13 @@ def call_chat(
             # Do not retry deterministic 4xx client/auth errors.
             if 400 <= exc.code < 500:
                 raise GroqError(f"{provider.capitalize()} client error ({last_error})") from exc
-        except (urllib.error.URLError, json.JSONDecodeError, KeyError, IndexError, TimeoutError) as exc:
+        except TimeoutError as exc:
+            last_error = (
+                f"no reply within {timeout_sec}s ({exc}). Raise LLM_TIMEOUT_SEC, set LLM_REASONING_EFFORT=low, "
+                "or try a faster model with --model"
+            )
+            print(f"{provider} did not reply within {timeout_sec}s; retrying...", file=sys.stderr)
+        except (urllib.error.URLError, json.JSONDecodeError, KeyError, IndexError) as exc:
             last_error = f"{type(exc).__name__}: {exc}"
 
         attempt += 1

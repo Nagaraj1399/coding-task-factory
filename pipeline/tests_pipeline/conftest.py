@@ -34,7 +34,10 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip_live)
 
 
-_LLM_ENV_VARS = ("LLM_PROVIDER", "LLM_MODEL", "LLM_API_KEY", "LLM_BASE_URL", "GEMINI_API_KEY")
+_LLM_ENV_VARS = (
+    "LLM_PROVIDER", "LLM_MODEL", "LLM_API_KEY", "LLM_BASE_URL", "GEMINI_API_KEY",
+    "LLM_TIMEOUT_SEC", "LLM_REASONING_EFFORT",
+)
 
 
 @pytest.fixture(autouse=True)

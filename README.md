@@ -24,6 +24,7 @@ Before running live generation or Harbor validation, verify the following prereq
    - Default model: `gemini-3.8-flash` through Gemini's OpenAI-compatible API. Override with `--model` or `LLM_MODEL`.
    - Groq also works: `export GROQ_API_KEY=...` and pass `--provider groq` (default model `openai/gpt-oss-120b`).
    - The CLI prints the model and provider it uses before starting. Rate-limit responses (HTTP 429) are waited out and retried automatically.
+   - Busy-provider responses (HTTP 502/503/504) are retried with increasing waits. Each model call waits up to 300 seconds; change it with `LLM_TIMEOUT_SEC`. If replies are slow, `export LLM_REASONING_EFFORT=low` asks the model to think less.
 
 ---
 

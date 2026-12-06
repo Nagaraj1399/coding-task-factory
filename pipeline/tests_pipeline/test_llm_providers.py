@@ -146,3 +146,35 @@ def test_overload_gives_up_after_wait_budget(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     with pytest.raises(groq_client.GroqError, match="503"):
         groq_client.call_chat([{"role": "user", "content": "hi"}], max_retries=2, max_rate_limit_waits=2)
+
+
+def test_timeout_and_reasoning_effort_come_from_env(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "g-key")
+    monkeypatch.setenv("LLM_TIMEOUT_SEC", "420")
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "low")
+    captured = {}
+
+    def fake_urlopen(req, timeout=60):
+        captured["timeout"] = timeout
+        captured["body"] = json.loads(req.data.decode("utf-8"))
+        return _Resp('{"ok": true}')
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    groq_client.call_chat([{"role": "user", "content": "hi"}])
+    assert captured["timeout"] == 420
+    assert captured["body"]["reasoning_effort"] == "low"
+
+
+def test_default_timeout_is_five_minutes_and_timeouts_explain_fixes(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "g-key")
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    seen = []
+
+    def fake_urlopen(req, timeout=60):
+        seen.append(timeout)
+        raise TimeoutError("The read operation timed out")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(groq_client.GroqError, match="LLM_TIMEOUT_SEC"):
+        groq_client.call_chat([{"role": "user", "content": "hi"}], max_retries=2)
+    assert seen == [300, 300]

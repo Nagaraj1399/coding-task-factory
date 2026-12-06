@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
@@ -27,6 +29,10 @@ class ReferenceAttempt:
     last_failure_output: str | None
     pass_to_pass: list[str] = field(default_factory=list)
     fail_to_pass: list[str] = field(default_factory=list)
+
+
+def _progress(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
 
 
 MAX_FAILURE_CHARS = 4000
@@ -167,11 +173,13 @@ def generate_reference(
 
     for attempt in range(1, max_attempts + 1):
         prompt = _build_prompt(spec, repo_summary, previous_failure_output=previous_failure)
+        _progress(f"  solver attempt {attempt}/{max_attempts}: asking the model for a reference solution...")
         try:
             candidate = _call_llm_for_reference(prompt, model=model)
             last_files = _candidate_files(candidate, repo_summary)
         except (code_context.EditError, ValueError) as exc:
             previous_failure = f"Your reply could not be applied: {exc}"
+            _progress(f"  solver attempt {attempt}/{max_attempts}: reply could not be applied, retrying ({str(exc)[:120]})")
             continue
         last_test_code = str(candidate["feature_test_code"])
 
@@ -191,6 +199,7 @@ def generate_reference(
                 test_command=DEFAULT_TEST_COMMAND,
                 test_dir=test_dir,
             )
+            _progress(f"  solver attempt {attempt}/{max_attempts}: validating in Docker (baseline and oracle trials)...")
             report = validator.validate_task(Path(task_dir))
 
         last_pass_to_pass = list(report.get("pass_to_pass", []))
@@ -198,6 +207,7 @@ def generate_reference(
 
         verdict = report.get("verdict", {})
         is_verified = bool(verdict.get("verified", verdict.get("task_is_solvable")))
+        _progress(f"  solver attempt {attempt}/{max_attempts}: {'verified' if is_verified else 'failed validation'}")
         if is_verified:
             return ReferenceAttempt(
                 files=last_files,

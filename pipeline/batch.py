@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 from dataclasses import dataclass
 from pathlib import Path
 import shutil
@@ -120,6 +122,10 @@ def _scaffold_atomic(
     return target
 
 
+def _progress(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
+
+
 def run_batch(config: PipelineConfig) -> BatchResult:
     if ensure_docker_available() is False:
         raise DockerUnavailableError("Docker daemon is unavailable. Start Docker and retry.")
@@ -137,15 +143,17 @@ def run_batch(config: PipelineConfig) -> BatchResult:
     repo_name = getattr(summary, "repo_name", "") or None
     outcomes: list[TaskOutcome] = []
 
-    for _ in range(config.task_count):
+    for task_no in range(1, config.task_count + 1):
         spec = None
         last_axis = ""
         last_scope_err: str | None = None
         for _attempt in range(config.max_ideation_retries):
+            _progress(f"[task {task_no}/{config.task_count}] asking the model for a feature idea...")
             try:
                 candidate = task_ideator.propose_task(summary, used_axes)
             except TaskScopeError as exc:
                 last_scope_err = str(exc)
+                _progress(f"[task {task_no}/{config.task_count}] idea rejected (scope): {exc}")
                 continue
             axis = str(candidate.get("varies_axis", ""))
             norm = _normalize_axis(axis)
@@ -154,7 +162,9 @@ def run_batch(config: PipelineConfig) -> BatchResult:
                 spec = candidate
                 seen_normalized.add(norm)
                 used_axes.append(axis)
+                _progress(f"[task {task_no}/{config.task_count}] accepted: {candidate.get('title', axis)} ({axis})")
                 break
+            _progress(f"[task {task_no}/{config.task_count}] idea rejected: axis '{axis}' repeats an earlier task")
 
         if spec is None:
             if last_scope_err and not last_axis:
