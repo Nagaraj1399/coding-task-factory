@@ -1,0 +1,55 @@
+diff --git a/src/click/__init__.py b/src/click/__init__.py
+index a34ab02..81656e1 100644
+--- a/src/click/__init__.py
++++ b/src/click/__init__.py
+@@ -142,3 +142,7 @@ def __getattr__(name: str) -> object:
+         return _get_text_stream
+ 
+     raise AttributeError(name)
++
++
++# Expose the new decorator at the package level
++from .decorators import confirmation_required
+diff --git a/src/click/decorators.py b/src/click/decorators.py
+index 0c7b6c4..8465c49 100644
+--- a/src/click/decorators.py
++++ b/src/click/decorators.py
+@@ -623,3 +623,38 @@ def help_option(*param_decls: str, **kwargs: t.Any) -> t.Callable[[FC], FC]:
+     kwargs.setdefault("callback", show_help)
+ 
+     return option(*param_decls, **kwargs)
++
++
++def confirmation_required(prompt: str = "Are you sure you want to continue?", default: bool = False, abort: bool = True) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
++    """Decorator that asks for confirmation before executing a command.
++
++    Parameters
++    ----------
++    prompt: str
++        The confirmation question to display.
++    default: bool
++        The default answer used when the user just presses Enter.
++    abort: bool
++        If ``True`` a negative answer raises :class:`click.Abort` and the
++        command callback is not executed. If ``False`` the callback receives a
++        ``confirmed`` keyword argument with the boolean result.
++    """
++    def decorator(f: Callable[..., Any]) -> Callable[..., Any]:
++        @functools.update_wrapper
++        def wrapper(*args: Any, **kwargs: Any) -> Any:
++            # Import inside to avoid circular imports at module load time.
++            from .termui import confirm
++            from .exceptions import Abort
++
++            confirmed = confirm(prompt, default=default, abort=abort)
++            if abort:
++                # ``confirm`` already raises Abort when abort=True and user says no.
++                # If we reach here, user confirmed.
++                return f(*args, **kwargs)
++            # abort is False: pass the result to the command.
++            kwargs["confirmed"] = confirmed
++            return f(*args, **kwargs)
++
++        return wrapper
++
++    return decorator

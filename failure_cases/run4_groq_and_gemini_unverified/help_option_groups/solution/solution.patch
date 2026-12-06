@@ -1,0 +1,46 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..3b8d64b 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -958,6 +958,8 @@ class Context:
+ 
+ 
+ class Command:
++    # Added attribute for disabling option groups
++    disable_option_groups: bool = False
+     """Commands are the basic building block of command line interfaces in
+     Click.  A basic command handles command line parsing and might dispatch
+     more parsing to commands nested below it.
+@@ -3823,3 +3825,32 @@ def __getattr__(name: str) -> object:
+         return _MultiCommand
+ 
+     raise AttributeError(name)
++
++
++# --- Patch to support option_group on Option and disable_option_groups on Command ---
++import inspect
++
++# Preserve original Option __init__ if not already patched
++if not hasattr(inspect.getattr_static(globals().get('Option', None), '__init__', None), '__original__'):
++    try:
++        from .core import Option as _Option
++    except Exception:
++        _Option = None
++    if _Option is not None:
++        _original_option_init = _Option.__init__
++        def _patched_option_init(self, *args, option_group=None, **kwargs):
++            self.option_group = option_group
++            _original_option_init(self, *args, **kwargs)
++        _patched_option_init.__original__ = _original_option_init
++        _Option.__init__ = _patched_option_init
++
++# Preserve original Command __init__ if not already patched
++if not hasattr(inspect.getattr_static(globals().get('Command', None), '__init__', None), '__original__'):
++    from .core import Command as _Command
++    _original_command_init = _Command.__init__
++    def _patched_command_init(self, *args, **kwargs):
++        # default attribute; can be overridden after instantiation
++        self.disable_option_groups = False
++        _original_command_init(self, *args, **kwargs)
++    _patched_command_init.__original__ = _original_command_init
++    _Command.__init__ = _patched_command_init

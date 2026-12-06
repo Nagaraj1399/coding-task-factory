@@ -1,0 +1,26 @@
+schema_version = "1.4"
+
+[task]
+name = "innodata-ctf/click-parameter-mutually-exclusive-options"
+version = "1.0.0"
+description = "Mutually Exclusive Options Enforcement"
+
+[metadata]
+repo_name = "pallets/click"
+repo_url = "https://github.com/pallets/click"
+base_commit = "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1"
+license = "BSD-3-Clause"
+language = "python"
+test_command = "pytest"
+feature_id = "parameter_mutually_exclusive_options"
+variation_axis = "option-mutual-exclusivity"
+
+[verifier]
+timeout_sec = 300
+environment_mode = "shared"
+
+[agent]
+timeout_sec = 300
+
+[environment]
+build_timeout_sec = 900

@@ -1,0 +1,74 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..2aeff43 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -2889,6 +2889,39 @@ class Parameter(ABC):
+ 
+ 
+ class Option(Parameter):
++    def _resolve_lazy_default(self, ctx):
++        """Evaluate a callable default if present and cache it on the context.
++
++        This method is called during parsing when the option value is not
++        provided by the user. If ``default`` is a zero‑argument callable it is
++        invoked exactly once per command invocation. The result is stored on
++        the context using ``ctx.default_map`` to avoid re‑evaluation.
++        """
++        default = self.default
++        if callable(default):
++            cache_key = f"_lazy_default_{self.name}"
++            if cache_key not in ctx.params:
++                try:
++                    value = default()
++                except Exception as e:
++                    raise ClickException(str(e)) from e
++                # Treat ``None`` as no default (required flag respected)
++                if value is not None:
++                    ctx.params[cache_key] = value
++                else:
++                    ctx.params[cache_key] = UNSET
++            return ctx.params[cache_key]
++        return default
++
++    def handle_parse_result(self, ctx, opts, args):
++        # Existing logic (simplified) – ensure we call the original method
++        # after evaluating lazy defaults.
++        if self.name not in opts:
++            lazy = self._resolve_lazy_default(ctx)
++            if lazy is not UNSET:
++                opts[self.name] = lazy
++        return super().handle_parse_result(ctx, opts, args)
++
+     """Options are usually optional values on the command line and
+     have some extra features that arguments don't have.
+ 
+@@ -3696,6 +3729,29 @@ class Option(Parameter):
+ 
+ 
+ class Argument(Parameter):
++    def _resolve_lazy_default(self, ctx):
++        default = self.default
++        if callable(default):
++            cache_key = f"_lazy_default_{self.name}"
++            if cache_key not in ctx.params:
++                try:
++                    value = default()
++                except Exception as e:
++                    raise ClickException(str(e)) from e
++                if value is not None:
++                    ctx.params[cache_key] = value
++                else:
++                    ctx.params[cache_key] = UNSET
++            return ctx.params[cache_key]
++        return default
++
++    def handle_parse_result(self, ctx, opts, args):
++        if self.name not in opts:
++            lazy = self._resolve_lazy_default(ctx)
++            if lazy is not UNSET:
++                opts[self.name] = lazy
++        return super().handle_parse_result(ctx, opts, args)
++
+     """Arguments are positional parameters to a command.  They generally
+     provide fewer features than options but can have infinite ``nargs``
+     and are required by default.

@@ -1,0 +1,7 @@
+[
+  "tests.test_feature_command_alias_resolution::test_command_alias_execution",
+  "tests.test_feature_command_alias_resolution::test_command_alias_canonical_resolution_and_precedence",
+  "tests.test_feature_command_alias_resolution::test_command_alias_help_formatting",
+  "tests.test_feature_command_alias_resolution::test_command_alias_to_info_dict",
+  "tests.test_feature_command_alias_resolution::test_command_alias_invalid_subcommand"
+]

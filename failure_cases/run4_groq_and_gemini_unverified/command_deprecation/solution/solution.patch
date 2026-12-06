@@ -1,0 +1,59 @@
+diff --git a/src/click/decorators.py b/src/click/decorators.py
+index 0c7b6c4..d6be50b 100644
+--- a/src/click/decorators.py
++++ b/src/click/decorators.py
+@@ -623,3 +623,54 @@ def help_option(*param_decls: str, **kwargs: t.Any) -> t.Callable[[FC], FC]:
+     kwargs.setdefault("callback", show_help)
+ 
+     return option(*param_decls, **kwargs)
++
++
++import functools
++import click
++
++# Track commands that have already emitted a deprecation warning
++DEPRECATED_COMMANDS: set[str] = set()
++
++def deprecated_command(message: str | None = None):
++    """Mark a Click command as deprecated.
++
++    When the command is invoked the first time, a yellow bold warning is
++    printed to stderr. Subsequent invocations in the same process are silent.
++    The command continues to execute normally.
++    """
++
++    def decorator(obj):
++        # If the decorator is applied to an already built Command instance
++        if isinstance(obj, click.Command):
++            cmd: click.Command = obj
++            name = cmd.name
++            original = cmd.callback
++
++            @functools.wraps(original)
++            def wrapped(*args, **kwargs):
++                if name not in DEPRECATED_COMMANDS:
++                    DEPRECATED_COMMANDS.add(name)
++                    warn_msg = message or f"Command '{name}' is deprecated and will be removed in a future version."
++                    click.secho(warn_msg, fg='yellow', bold=True, err=True)
++                return original(*args, **kwargs)
++
++            cmd.callback = wrapped
++            return cmd
++
++        # Otherwise we are decorating the raw callback function; the command
++        # decorator will later turn it into a Command object.
++        @functools.wraps(obj)
++        def wrapper(*args, **kwargs):
++            # Resolve the command name from the current Click context if
++            # possible; fall back to the function name.
++            ctx = click.get_current_context(silent=True)
++            name = ctx.command.name if ctx and ctx.command else obj.__name__
++            if name not in DEPRECATED_COMMANDS:
++                DEPRECATED_COMMANDS.add(name)
++                warn_msg = message or f"Command '{name}' is deprecated and will be removed in a future version."
++                click.secho(warn_msg, fg='yellow', bold=True, err=True)
++            return obj(*args, **kwargs)
++
++        return wrapper
++
++    return decorator

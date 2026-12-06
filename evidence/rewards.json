@@ -1,0 +1,14 @@
+[
+  {
+    "task": "command_alias_resolution",
+    "nop": 0.0,
+    "oracle": 0.0,
+    "pass": false
+  },
+  {
+    "task": "parameter_mutually_exclusive_options",
+    "nop": 0.0,
+    "oracle": 1.0,
+    "pass": true
+  }
+]

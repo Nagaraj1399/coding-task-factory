@@ -1,0 +1,75 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..d3be1c5 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1047,6 +1047,7 @@ class Command:
+         no_args_is_help: bool = False,
+         hidden: bool = False,
+         deprecated: bool | str = False,
++        aliases: cabc.Sequence[str] | None = None,
+     ) -> None:
+         #: the name the command thinks it has.  Upon registering a command
+         #: on a :class:`Group` the group will default the command name
+@@ -1076,6 +1077,7 @@ class Command:
+         self.no_args_is_help = no_args_is_help
+         self.hidden = hidden
+         self.deprecated = deprecated
++        self.aliases: tuple[str, ...] = tuple(aliases) if aliases is not None else ()
+ 
+     def to_info_dict(self, ctx: Context) -> dict[str, t.Any]:
+         return {
+@@ -1086,6 +1088,7 @@ class Command:
+             "short_help": self.short_help,
+             "hidden": self.hidden,
+             "deprecated": self.deprecated,
++            "aliases": list(self.aliases),
+         }
+ 
+     def __repr__(self) -> str:
+@@ -1960,7 +1963,13 @@ class Group(Command):
+         """Given a context and a command name, this returns a :class:`Command`
+         object if it exists or returns ``None``.
+         """
+-        return self.commands.get(cmd_name)
++        cmd = self.commands.get(cmd_name)
++        if cmd is not None:
++            return cmd
++        for c in self.commands.values():
++            if cmd_name in getattr(c, "aliases", ()):
++                return c
++        return None
+ 
+     def list_commands(self, ctx: Context) -> list[str]:
+         """Returns a list of subcommand names in the order they should appear."""
+@@ -1997,6 +2006,9 @@ class Group(Command):
+             rows = []
+             for subcommand, cmd in commands:
+                 help = cmd.get_short_help_str(limit)
++                cmd_aliases = getattr(cmd, "aliases", ())
++                if cmd_aliases:
++                    subcommand = f"{subcommand} ({', '.join(cmd_aliases)})"
+                 rows.append((subcommand, help))
+ 
+             if rows:
+@@ -2108,8 +2120,19 @@ class Group(Command):
+         if cmd is None and not ctx.resilient_parsing:
+             if _split_opt(cmd_name)[0]:
+                 self.parse_args(ctx, args)
+-            raise NoSuchCommand(cmd_name, possibilities=self.commands, ctx=ctx)
+-        return cmd_name if cmd else None, cmd, args[1:]
++            possibilities = list(self.commands.keys())
++            for c in self.commands.values():
++                possibilities.extend(getattr(c, "aliases", ()))
++            raise NoSuchCommand(cmd_name, possibilities=possibilities, ctx=ctx)
++        canonical_name = None
++        if cmd is not None:
++            for reg_name, c in self.commands.items():
++                if c is cmd:
++                    canonical_name = reg_name
++                    break
++            if canonical_name is None:
++                canonical_name = cmd.name or cmd_name
++        return canonical_name, cmd, args[1:]
+ 
+     def shell_complete(self, ctx: Context, incomplete: str) -> list[CompletionItem]:
+         """Return a list of completions for the incomplete value. Looks
