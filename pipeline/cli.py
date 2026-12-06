@@ -28,8 +28,8 @@ from ictf_config import (
 from task_ideator import TaskScopeError
 
 
-def run_pipeline(config: PipelineConfig) -> BatchResult:
-    return run_batch(config)
+def run_pipeline(config: PipelineConfig, seed_axes: list[str] | None = None) -> BatchResult:
+    return run_batch(config, seed_axes=seed_axes)
 
 
 def format_summary_table(result: BatchResult) -> str:
@@ -91,6 +91,11 @@ def _build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--test-dir", default=DEFAULT_TEST_DIR, help="Test directory relative to repo root.")
     gen.add_argument("--count", type=int, default=DEFAULT_TASK_COUNT, help="Number of tasks to generate (default: 5).")
     gen.add_argument("--out", default="tasks", help="Output directory for Harbor task folders.")
+    gen.add_argument(
+        "--append",
+        action="store_true",
+        help="Keep tasks already in --out, avoid their variation axes, and add --count new tasks.",
+    )
     gen.add_argument(
         "--model",
         default=None,
@@ -157,9 +162,28 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "Docker daemon is unavailable. Install and start Docker before running generate."
                 )
 
-            result = run_pipeline(config)
-            write_tasks_jsonl(result, config.out_dir)
-            print(format_summary_table(result))
+            existing: list = []
+            if args.append:
+                existing = batch.load_existing_outcomes(config.out_dir)
+                print(f"Appending to {len(existing)} existing task(s) in {config.out_dir}.", file=sys.stderr)
+                result = run_pipeline(config, seed_axes=[t.varies_axis for t in existing])
+            else:
+                result = run_pipeline(config)
+
+            new_ids = {t.feature_id for t in result.tasks}
+            merged = BatchResult(
+                tasks=[t for t in existing if t.feature_id not in new_ids] + list(result.tasks),
+                stopped_reason=getattr(result, "stopped_reason", None),
+            )
+            write_tasks_jsonl(merged, config.out_dir)
+            print(format_summary_table(merged))
+            if merged.stopped_reason:
+                print(
+                    f"Error: the batch stopped early ({merged.stopped_reason}). Finished tasks were saved; "
+                    "rerun with --append to add the rest.",
+                    file=sys.stderr,
+                )
+                return 1
             return 0
         except (
             ConfigError,
