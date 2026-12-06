@@ -66,7 +66,7 @@ def mentioned_names(text: str) -> tuple[set[str], set[tuple[str, str]]]:
     for match in _IDENT_RE.findall(text):
         parts = [p for p in match.split(".") if p and p != "click"]
         names.update(parts)
-        for left, right in zip(parts, parts[1:]):
+        for left, right in zip(parts, parts[1:], strict=False):
             pairs.add((left, right))
     return names, pairs
 
@@ -232,6 +232,14 @@ def _reindent(text: str, old_indent: str, new_indent: str) -> str:
     return "".join(out)
 
 
+def is_safe_relative_path(path: str) -> bool:
+    """True for a plain relative POSIX path that stays inside the repository (no '..', no absolute path)."""
+    if not isinstance(path, str) or not path.strip() or "\\" in path or "\x00" in path:
+        return False
+    parts = path.split("/")
+    return not path.startswith("/") and ":" not in parts[0] and all(p not in ("", ".", "..") for p in parts)
+
+
 def apply_edits(modules: dict[str, str], edits: list[dict], new_files: dict[str, str] | None = None) -> dict[str, str]:
     """Apply edits to module texts.
 
@@ -290,6 +298,8 @@ def apply_edits(modules: dict[str, str], edits: list[dict], new_files: dict[str,
             + hint
         )
     for path, content in (new_files or {}).items():
+        if not is_safe_relative_path(path):
+            raise EditError(f"new_files path '{path}' must be a relative path inside the repository.")
         if path in modules:
             raise EditError(f"'{path}' already exists; change it with an edit instead of new_files.")
         changed[path] = content

@@ -1,125 +1,149 @@
-# Coding Task Factory — Repository Guide & Evaluation Brief (`agent.md`)
+# agent.md: guide for AI agents and reviewers
 
-> **For AI Evaluators, Automated Code Reviewers, and Human Judges:**
-> This repository implements an end-to-end **Coding Task Factory** for generating, self-healing, and Docker-validating **Harbor-format** coding benchmark tasks, paired with an interactive full-stack engineering workbench and a comprehensive offline/Docker/live `pytest` automation suite.
->
-> - **Project Documentation:** [README.md](README.md) · **License:** [MIT](LICENSE)
-> - **Live Workbench:** https://ais-pre-mq3jpi5ugamrmq4vghjzs5-768638291685.asia-east1.run.app
+Coding Task Factory is the Track 1 entry of team **The Ground Truth** (team leader: Nagarajan R) in the
+Innodata AI Hackathon 2026. It is an automated pipeline that reads a local clone of **pallets/click** at a pinned
+commit and produces **Harbor 0.25** feature-development tasks. A task is written as verified only after it has passed
+the validation matrix in Docker.
 
----
+Use this file to find your way around the repository, run the checks, and change code without breaking the
+contracts the judges rely on. Every claim here points to a file you can open or a command you can run.
 
-## Executive Summary: Why This Solution Wins
+| | |
+|---|---|
+| Target repository | `pallets/click` 8.5.1 at `cf19179e8e2fd54c601378cec9e0d21bb12b6fb1` |
+| Task format | Harbor 0.25, `task.toml` `schema_version = "1.4"`, shared verifier |
+| Pipeline language | Python 3.11+ standard library only; pytest is used for testing |
+| Model | `gemini-3.8-flash` (default); `openai/gpt-oss-120b` on Groq (supported alternative) |
+| Dashboard | React 19 + Vite + Tailwind v4 + Express (`server.ts`), live at https://coding-task-factory.ai.studio |
+| Licence | MIT (`LICENSE`) |
 
-Most benchmark generators stop at prompting an LLM for a task description and hoping the reference patch works. **Coding Task Factory** solves the real engineering bottlenecks that determine benchmark quality in production:
+## Verify it in five minutes
 
-1. **Zero-Hallucination Task Verification (Self-Healing Loop):** `pipeline/reference_solver.py` does not trust first-shot LLM code. It scaffolds every candidate implementation into a throwaway Harbor directory, runs real dual-trial validation (Oracle + Baseline) via `pipeline/validator.py`, and injects exact `pytest` failure tracebacks into the next repair attempt until `task_is_solvable` succeeds—or explicitly flags the output `UNVERIFIED`.
-2. **Enforced Meaningful Variation:** `pipeline/batch.py` guarantees no two tasks in a batch test the same behavior. It normalizes case and whitespace on `varies_axis` against `RepoSummary.used_axes`, retries ideation up to `max_ideation_retries`, and raises a typed `VariationExhaustedError` rather than emitting duplicate tasks.
-3. **Exact Harbor Contract Preservation:** Every generated task follows the exact Harbor layout (`instruction.md`, `task.toml`, `environment/Dockerfile`, `solution/solve.sh`, `solution/reference/`, `tests/test.sh` → `/logs/verifier/reward.txt`, `tests/feature_test.py`, `validation_report.json`) with individual file copying to avoid the classic `docker cp` directory-nesting bug.
-4. **Zero-Bloat, Production-Hardened Python 3.11+ Core:** Pure stdlib (`tomllib`, `urllib`, `ast`, `argparse`, `tempfile`) + `pytest` for the pipeline—no heavy SDK dependencies, no brittle wrappers, and zero hardcoded credentials (`GROQ_API_KEY` read strictly from environment).
-5. **Drop-In Adapter Architecture:** `pipeline/adapters/base.py` defines a minimal `RepoAdapter` Protocol (`summarize(repo_root) -> RepoSummary`), cleanly isolating repository-specific AST & test discovery (`shelfkeeper_demo`) so new target repositories plug in via config without touching ideation, solving, scaffolding, or validation.
-6. **Verified End-to-End With 1:1 Test Automation:** Every pipeline module has a dedicated 1:1 test file under `pipeline/tests_pipeline/`, recorded offline Groq JSON fixtures under `fixtures/groq/`, and automatic marker gating (`@pytest.mark.docker`, `@pytest.mark.live`).
+```bash
+# 1. Offline pipeline tests, no Docker and no API key (expect: 100 passed, 5 deselected)
+python -m pytest -q pipeline/tests_pipeline -m "not live and not docker"
 
----
+# 2. Lint (expect: All checks passed!)
+ruff check pipeline scripts
 
-## Judging Criteria Coverage Matrix
+# 3. Dashboard type check and production build
+npm ci && npm run lint && npm run build
 
-| Criterion | How It Is Covered | Exact Implementation & Verification Files |
-| :--- | :--- | :--- |
-| **Meaningful Variation** | Case- and whitespace-insensitive axis deduplication (`_normalize_axis`), ideation retry loop, and typed `VariationExhaustedError` on exhaustion. | `pipeline/batch.py`, `pipeline/repo_analyzer.py`, `pipeline/tests_pipeline/test_batch.py` |
-| **Task Solvability & Self-Healing** | Multi-attempt reference + `feature_test.py` synthesis with throwaway Harbor scaffolding and failure-output feedback carried across attempts. | `pipeline/reference_solver.py`, `pipeline/validator.py`, `pipeline/tests_pipeline/test_reference_solver.py` |
-| **Discrimination & Regression Isolation** | Dual-trial Harbor validation: **Oracle trial** (reference applied) must pass full suite (`reward=1`), while **Baseline trial** (untouched commit) must fail the new feature test (`feature_test_discriminates=True`). | `pipeline/validator.py`, `pipeline/scaffolder.py`, `pipeline/tests_pipeline/test_validator_integration.py` |
-| **Honest Failure Signaling (`UNVERIFIED`)** | Failed Oracle trials are never silently marked as passing. Tasks remain inspectable on disk, while CLI summary tables and `tasks.jsonl` explicitly report `UNVERIFIED` / `"verified": false`. | `pipeline/cli.py`, `pipeline/batch.py`, `pipeline/tests_pipeline/test_cli.py`, `pipeline/tests_pipeline/test_batch.py` |
-| **API & JSON Resilience** | Stdlib `urllib` client with `User-Agent` header (prevents Groq 403s), exponential backoff on 5xx, fail-fast on 4xx auth errors (401/403), fence-stripped JSON validation, and typed `GroqError`. | `pipeline/groq_client.py`, `pipeline/task_ideator.py`, `pipeline/tests_pipeline/test_groq_client.py`, `pipeline/tests_pipeline/test_task_ideator.py` |
-| **Idempotency & Atomic Output** | Staging directory (`tempfile.TemporaryDirectory` sibling) atomically replaces `<out_dir>/<feature_id>` only after scaffolding succeeds; `tasks.jsonl` is rewritten cleanly per run. | `pipeline/batch.py` (`_scaffold_atomic`), `pipeline/cli.py` (`write_tasks_jsonl`), `pipeline/tests_pipeline/test_cli.py` |
-| **Graceful Environment Errors** | Typed `ConfigError` on missing/invalid TOML fields (`ictf_config.py`) and preflight `DockerUnavailableError` with actionable instructions when Docker CLI/daemon is unavailable. | `pipeline/ictf_config.py`, `pipeline/batch.py`, `pipeline/cli.py`, `pipeline/tests_pipeline/test_ictf_config.py` |
-| **Extensibility / Real-Repo Readiness** | `RepoAdapter` Protocol and registry (`adapters.get_adapter`) with `ShelfKeeperAdapter` and documented Day-1 spike seam for external specs. | `pipeline/adapters/base.py`, `pipeline/adapters/shelfkeeper_demo.py`, `pipeline/adapters/__init__.py`, `pipeline/tests_pipeline/test_adapters.py` |
-| **Security & Secret Hygiene** | Zero hardcoded API keys (`grep -rn "gsk_"` is clean); API keys read only from environment variables. | `pipeline/groq_client.py`, `.env.example` |
+# 4. Harbor on the shipped tasks (needs Docker and harbor==0.25.*; expect nop 0.0 and oracle 1.0 for every task)
+bash scripts/validate_with_harbor.sh tasks evidence
 
----
+# 5. Mutation testing on the shipped tasks (needs a click checkout and pytest)
+python scripts/mutation_test.py --repo ./click --tasks tasks --evidence evidence
+```
 
-## Repository Architecture
+GitHub Actions (`.github/workflows/ci.yml`) runs steps 1–3 on every push. It also checks that every package in
+`tasks/` has a 40-character `base_commit`, all required files and non-empty `fail_to_pass.json` and
+`pass_to_pass.json`.
+
+## Generate tasks
+
+```bash
+git clone https://github.com/pallets/click ./click
+git -C ./click checkout cf19179e8e2fd54c601378cec9e0d21bb12b6fb1
+export GEMINI_API_KEY=...            # or GROQ_API_KEY with --provider groq
+python pipeline/cli.py generate --adapter click --repo ./click --count 5 --out tasks
+python pipeline/cli.py generate --adapter click --repo ./click --count 2 --out tasks --append   # add to an existing set
+```
+
+The CLI prints the model and provider, one progress line per step, and a summary table. It also writes
+`tasks/tasks.jsonl`, which records each task's model, status and attempt count. If the model quota runs out it
+saves the finished tasks and exits 1; rerun with `--append` to continue.
+
+## How the pipeline works
+
+| Step | File | What it guarantees |
+|---|---|---|
+| Analyze | `pipeline/adapters/click_adapter.py`, `pipeline/repo_analyzer.py` | Refuses to run unless the clone is at the pinned commit; AST map of `src/click` and its tests; 16 features click already has are excluded |
+| Ideate | `pipeline/task_ideator.py` | One small new feature (about 20–80 lines, one or two files) with requirements, acceptance criteria and public API |
+| Variation guard | `pipeline/batch.py` | Each task claims a normalised variation axis; a repeat is rejected and ideation retries |
+| Reference solver | `pipeline/reference_solver.py`, `pipeline/code_context.py` | Shows the model only the code the feature touches, takes search-and-replace edits plus a feature test file, and retries up to 3 times with the real failure output |
+| Package | `pipeline/scaffolder.py` | Writes the Harbor package; the patch is produced by `git diff` against `base_commit` |
+| Docker validation | `pipeline/validator.py` | Builds the task image; `pass_to_pass` comes from running click's real suite (2,410 tests); runs baseline and oracle trials; `fail_to_pass` comes from those runs |
+| Gate | `pipeline/validator.py` (`compute_verdict`) | Verified only if oracle = 1.0, baseline = 0.0, every `pass_to_pass` test passes at baseline, and every feature test passes with the reference |
+| Lint | `pipeline/validator.py` (`run_harbor_lint`) | `harbor lint` may report only the expected `shared-verifier` notice |
+| Mutation testing | `scripts/mutation_test.py` | Plants bugs in the reference patch and counts how many the graded tests catch |
+
+The gate's last check exists because of a real finding. Mutation testing showed 3 tasks that passed Harbor with
+oracle 1.0 while their reference failed some of their own feature tests. Those tests had silently dropped out of
+`fail_to_pass.json`. See `failure_cases/run5_reference_fails_own_tests/README.md`.
+
+## Repository map
 
 ```text
-.
-├── agent.md                          # Repository overview & evaluation guide (this file)
-├── sample_repo/                      # Demo Python target repository (shelfkeeper inventory CLI + tests)
-│   ├── shelfkeeper/
-│   │   ├── __init__.py
-│   │   ├── models.py
-│   │   ├── store.py
-│   │   └── cli.py
-│   └── tests/test_store.py
-├── pipeline/                         # Hardened Python 3.11+ Task Factory CLI & engine
-│   ├── pytest.ini                    # Registers `docker` and `live` markers
-│   ├── ictf_config.py                # PipelineConfig dataclass + TOML loader (ConfigError)
-│   ├── cli.py                        # `ictf generate` CLI, summary table, tasks.jsonl writer
-│   ├── batch.py                      # Enforced-variation orchestrator, Docker preflight, atomic staging
-│   ├── reference_solver.py           # Self-healing reference + test synthesis loop
-│   ├── groq_client.py                # Resilient urllib Groq client (5xx backoff, 4xx fail-fast, JSON repair)
-│   ├── repo_analyzer.py              # AST summary + git SHA + existing test axis extraction
-│   ├── task_ideator.py               # Structured task specification proposer
-│   ├── scaffolder.py                 # Harbor task-directory emitter
-│   ├── validator.py                  # Docker image builder + Oracle/Baseline trial runner
-│   ├── adapters/
-│   │   ├── base.py                   # RepoAdapter Protocol
-│   │   ├── shelfkeeper_demo.py       # Default demo adapter
-│   │   └── __init__.py               # Adapter registry + Day-1 spike seam
-│   └── tests_pipeline/               # 1:1 test suite + recorded Groq fixtures
-│       ├── conftest.py               # Auto-skips @docker / @live when daemon or key absent
-│       ├── run_suite.py              # Zero-dependency runner for environments without pytest
-│       ├── fixtures/groq/*.json      # Deterministic offline Groq response fixtures
-│       ├── test_groq_client.py       # Suite 1
-│       ├── test_task_ideator.py      # Suite 2
-│       ├── test_reference_solver.py  # Suite 3
-│       ├── test_batch.py             # Suite 4
-│       ├── test_cli.py               # Suite 5
-│       ├── test_adapters.py          # Suite 6
-│       ├── test_ictf_config.py       # Config validation tests
-│       ├── test_validator_integration.py # Suite 7 (@pytest.mark.docker)
-│       └── test_full_pipeline_live.py    # Suite 8 (@pytest.mark.live)
-├── server.ts                         # Express + Vite backend serving Harbor APIs & live Python test runner
-└── src/                              # React + TypeScript + Tailwind interactive Task Factory Workbench
-    ├── App.tsx
-    ├── types/factory.ts
-    ├── data/
-    └── components/
-        ├── BatchGeneratorView.tsx    # Flag/TOML config builder, variation audit, summary table, tasks.jsonl
-        ├── HarborInspectorView.tsx   # Self-healing attempt trace, Docker verdicts, Harbor file explorer
-        ├── AdapterRepoView.tsx       # Adapter registry & RepoSummary AST inspector
-        ├── HardeningSuiteView.tsx    # Live Python E2E test runner + 5 Review Focus invariant checks
-        └── PythonSourceView.tsx      # Live disk explorer for all pipeline/ & tests_pipeline/ files
+pipeline/               Task factory (Python standard library)
+  cli.py                `generate` command, summary table, tasks.jsonl
+  batch.py              Orchestrator: ideation, variation guard, solver, packaging, gate
+  groq_client.py        LLM client for Gemini and Groq: rate-limit waits, 5xx back-off, https-only base URL
+  code_context.py       Code context selection and safe application of model edits
+  reference_solver.py   Self-healing reference and test generation
+  scaffolder.py         Harbor package writer
+  validator.py          Docker trials, reward computation, verdict, harbor lint
+  adapters/             RepoAdapter protocol; click adapter; shelfkeeper_demo (offline test fixture only)
+  tests_pipeline/       Offline unit tests, recorded model replies, Docker and live suites (marked)
+scripts/
+  validate_with_harbor.sh   harbor run nop + oracle on every task, writes evidence/
+  mutation_test.py          Mutation testing, writes evidence/<task>/mutation_report.json
+tasks/                  Shipped task packages (verified only) and tasks.jsonl
+evidence/               Harbor logs and result.json files, rewards.md, mutation reports and summary
+failure_cases/          Every rejected task, with Harbor logs, a diagnosis and the fix it led to
+docs/TECHNICAL.md       Design decisions, assumptions, models, variation strategy
+server.ts, src/         Inspection dashboard (reads tasks/ and evidence/ from disk; never invents results)
+sample_repo/            Small package used by the offline tests
 ```
 
----
+## Task package contract (do not break)
 
-## Quick Verification Commands
-
-### 1. Run Offline Python E2E Tests (Zero Network, Zero Docker)
-Using `pytest` (if installed):
-```bash
-pytest pipeline/ -m "not live and not docker" -v
-```
-Or using the included zero-dependency Python 3.11 runner:
-```bash
-python3 pipeline/tests_pipeline/run_suite.py "not live and not docker"
-```
-**Expected result:** **29 passed, 0 failed** (5 `@docker`/`@live` tests skipped cleanly by marker filter).
-
-### 2. Run Docker Integration Tests (Requires Docker Daemon)
-```bash
-pytest pipeline/ -m docker -v
+```text
+tasks/<feature_id>/
+  instruction.md            only file the coding agent sees
+  task.toml                 schema_version "1.4", repository, 40-character base_commit, licence, [verifier] environment_mode = "shared"
+  environment/Dockerfile    python:3.12-slim, git checkout <base_commit>, pip install -e . pytest==9.2.0
+  solution/solve.sh         cd /app && git apply /solution/solution.patch
+  solution/solution.patch   reference implementation
+  tests/test.sh             copies the feature test in, runs pytest with JUnit XML, then compute_reward.py
+  tests/test_feature_<id>.py
+  tests/fail_to_pass.json   from real runs, never from parsing
+  tests/pass_to_pass.json   from real runs, never from parsing
+  tests/compute_reward.py   0.0 if any pass_to_pass test fails, else passed fail_to_pass / total; skipped and xfailed are neutral
 ```
 
-### 3. Run End-to-End Live Generation (Requires `GROQ_API_KEY` + Docker)
-```bash
-export GROQ_API_KEY="your-key"
-python3 pipeline/cli.py generate --repo sample_repo --count 3 --out tasks_v2
-```
-Produces `<out_dir>/<feature_id>/` Harbor bundles, prints the `feature_id | varies_axis | verified | attempts` summary table, and writes `<out_dir>/tasks.jsonl`.
+## Rules for agents changing this repository
 
-### 4. Run the Interactive Web Workbench
-```bash
-npm install
-npm run dev
-```
-Open `http://localhost:3000` to configure runs, inspect generated Harbor directories and self-healing attempt traces, execute the Python E2E suite directly from the browser, and verify all 5 Review Focus invariants.
+- Keep `pipeline/` on the standard library. Add third-party packages only to tests or tooling.
+- Never derive `fail_to_pass` or `pass_to_pass` from parsing test files. They must come from container runs.
+- Never mark a task verified outside `compute_verdict`, and never edit generated tasks, patches or tests by hand.
+  If a task is wrong, fix the pipeline and regenerate, and file the rejected task in `failure_cases/` with a README.
+- Treat model output as untrusted. Edits may only touch existing package files, new files must be relative paths
+  inside the repository (`code_context.is_safe_relative_path`), and subprocesses always take argument lists.
+- Read keys only from environment variables, and never write keys, tokens or `.env` files to the repository.
+- Add or update a test in `pipeline/tests_pipeline/` with every behaviour change. Recorded model replies live in
+  `tests_pipeline/fixtures/`. Mark tests that need Docker with `@pytest.mark.docker`, and tests that need a key with
+  `@pytest.mark.live`.
+- The dashboard must show only what is on disk. Sample data is labelled as sample data.
+
+## Judging criteria: where to look
+
+| Criterion | Evidence |
+|---|---|
+| Implementation and repeatability | One-command CLI; pinned commit and pytest version; `--append` resume; CI; `README.md` setup |
+| Validity and validation evidence | `evidence/rewards.md`, `evidence/<task>/harbor_*.log` and `*_result.json`, `tasks/evidence/<task>/lint.txt`, `evidence/mutation_summary.md` |
+| Test-suite integrity | Gate in `validator.compute_verdict`; `reference_failing_feature_tests` check; mutation reports |
+| Task quality and novelty | `tasks/<id>/instruction.md`; exclusion list of existing click features; variation axes in `tasks.jsonl` |
+| Failure cases and manual fixes | `failure_cases/*/README.md`; no generated output was edited by hand |
+| Code quality | Ruff-clean, type-hinted Python; tests for every pipeline stage; `tsc --noEmit` clean dashboard |
+| Security | `SECURITY.md`: env-only secrets, https-only model endpoint, path checks on model output and server reads |
+| Efficiency | Compact prompts (about 2–5k tokens); `pass_to_pass` discovered once per Docker image and cached; Harbor runs take about 10 s per task once the image is cached |
+| Accessibility (dashboard) | Skip link, focus moved to the page on navigation, polite live region for batch status, labelled navigation and controls, visible focus, reduced-motion support |
+
+## Known limits
+
+- Only `pallets/click` has an adapter. zod and jsoncpp would each need one adapter class plus a Dockerfile and
+  test command (`docs/TECHNICAL.md`, section 7).
+- Generation is bounded by the free Gemini daily quota. The CLI stops cleanly and resumes with `--append`.
+- The Groq model is supported, but on the same prompts it verified 0 of 4 tasks
+  (`failure_cases/run4_groq_and_gemini_unverified/`).

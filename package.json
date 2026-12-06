@@ -1,5 +1,5 @@
 {
-  "name": "react-example",
+  "name": "coding-task-factory",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -9,7 +9,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "python3 -m pytest -q pipeline/tests_pipeline -m \"not live and not docker\"",
+    "lint:py": "ruff check pipeline scripts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",

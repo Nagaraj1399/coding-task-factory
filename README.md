@@ -129,10 +129,15 @@ harbor run --path tasks --agent oracle
 ### Run the pipeline unit & contract tests (no Docker or API key required)
 
 ```bash
-python3 pipeline/tests_pipeline/run_suite.py
+npm test                                   # same as: python3 -m pytest -q pipeline/tests_pipeline -m "not live and not docker"
+ruff check pipeline scripts                # lint (config in pyproject.toml)
+python3 pipeline/tests_pipeline/run_suite.py "not live and not docker"   # zero-dependency runner used by the dashboard
 ```
 
-Runs all offline suites (`test_ictf_config`, `test_adapters`, `test_scaffolder`, `test_validator`, `test_groq_client`, `test_task_ideator`, `test_reference_solver`, `test_batch`, `test_cli`).
+100 offline tests cover every pipeline stage, the LLM client (with recorded replies), edit safety, the validator's
+verdict rules and the mutation script. Docker and live suites are marked and skipped unless Docker or a key is
+available. GitHub Actions (`.github/workflows/ci.yml`) runs the tests, lint, dashboard type check and build on
+every push.
 
 ### Launch the Inspection Dashboard
 
@@ -153,5 +158,8 @@ Dashboard views:
 
 ## Documentation & Evidence
 
+- [agent.md](agent.md) — Guide for AI agents and reviewers: five-minute verification, pipeline map, task contract, rules for changes, and where each judging criterion is evidenced.
+- [SECURITY.md](SECURITY.md) — Secret handling, untrusted model output, and dashboard server hardening.
+- [failure_cases/](failure_cases/) — Every rejected task with its Harbor logs, a diagnosis, and the pipeline fix it led to.
 - [docs/TECHNICAL.md](docs/TECHNICAL.md) — Architecture, design decisions, `[verifier] environment_mode = "shared"`, model choices, variation strategy, and `RepoAdapter` extension guide for `colinhacks/zod` and `open-source-parsers/jsoncpp`.
 - [evidence/README.md](evidence/README.md) — Guide to the `evidence/` folder (Harbor lint & run logs, rewards table, mutation testing reports, failure cases, and manual fixes).

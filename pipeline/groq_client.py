@@ -19,6 +19,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 PROVIDERS: dict[str, dict[str, str]] = {
@@ -83,7 +84,12 @@ def _api_key(provider: str) -> str:
 
 
 def _endpoint(provider: str) -> str:
+    """Chat-completions URL. LLM_BASE_URL may override it, but only with https (or http to localhost)."""
     base = os.environ.get("LLM_BASE_URL", "").strip() or PROVIDERS[provider]["base_url"]
+    parsed = urllib.parse.urlparse(base)
+    local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and local):
+        raise GroqError(f"LLM_BASE_URL must use https (got {parsed.scheme or 'no'} scheme).")
     return base.rstrip("/") + "/chat/completions"
 
 
@@ -184,7 +190,7 @@ def call_chat(
         )
 
         try:
-            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:  # noqa: S310 - scheme checked in _endpoint
                 status = getattr(resp, "status", 200)
                 raw_body = resp.read().decode("utf-8")
                 if status < 200 or status >= 300:

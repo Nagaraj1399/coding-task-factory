@@ -140,3 +140,28 @@ def test_run_harbor_lint_saves_evidence_and_allows_only_shared_verifier(tmp_path
     res_bad = validator.run_harbor_lint(task_dir)
     assert res_bad["passed"] is False
     assert any("missing-schema-version" in f for f in res_bad["disallowed_findings"])
+
+
+def test_pass_to_pass_discovery_is_cached_per_image(monkeypatch):
+    validator._P2P_CACHE.clear()
+    runs = []
+    monkeypatch.setattr(validator, "_image_id", lambda tag: "sha256:same-image")
+
+    def fake_uncached(tag, timeout):
+        runs.append(tag)
+        return ["tests.test_basic::test_ok"], "1 passed"
+
+    monkeypatch.setattr(validator, "_discover_base_pass_to_pass_uncached", fake_uncached)
+    first = validator.discover_base_pass_to_pass("ictf-task_a:latest")
+    second = validator.discover_base_pass_to_pass("ictf-task_b:latest")
+    assert first == second == (["tests.test_basic::test_ok"], "1 passed")
+    assert runs == ["ictf-task_a:latest"]
+    validator._P2P_CACHE.clear()
+
+
+def test_pass_to_pass_failure_is_not_cached(monkeypatch):
+    validator._P2P_CACHE.clear()
+    monkeypatch.setattr(validator, "_image_id", lambda tag: "sha256:img")
+    monkeypatch.setattr(validator, "_discover_base_pass_to_pass_uncached", lambda tag, timeout: ([], "boom"))
+    assert validator.discover_base_pass_to_pass("ictf-x:latest") == ([], "boom")
+    assert validator._P2P_CACHE == {}

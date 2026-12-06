@@ -5,7 +5,7 @@ import os
 import json
 from pathlib import Path
 import sys
-from typing import Sequence
+from collections.abc import Sequence
 
 import batch
 from batch import BatchResult, DockerUnavailableError, VariationExhaustedError, run_batch

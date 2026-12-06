@@ -53,7 +53,7 @@ def parse_junit_xml(xml_text: str) -> tuple[list[str], list[str]]:
         return passed, failed
 
     try:
-        root = ET.fromstring(xml_text)
+        root = ET.fromstring(xml_text)  # noqa: S314 - JUnit XML written by pytest in our own container
     except ET.ParseError:
         return passed, failed
 
@@ -71,8 +71,30 @@ def parse_junit_xml(xml_text: str) -> tuple[list[str], list[str]]:
     return passed, failed
 
 
+# pass_to_pass depends only on the task image (repository, commit, dependencies), which is the same for
+# every task and every solver attempt in a batch. Cache it by Docker image ID so the full upstream suite
+# runs once per image instead of once per attempt.
+_P2P_CACHE: dict[str, tuple[list[str], str]] = {}
+
+
+def _image_id(image_tag: str) -> str | None:
+    proc = _run_docker(["image", "inspect", "--format", "{{.Id}}", image_tag], timeout=30)
+    image_id = (proc.stdout or "").strip()
+    return image_id if proc.returncode == 0 and image_id else None
+
+
 def discover_base_pass_to_pass(image_tag: str, timeout: int = 300) -> tuple[list[str], str]:
-    """Run the untouched repo's pytest suite inside a container to collect real pass_to_pass IDs."""
+    """Collect real pass_to_pass IDs by running the untouched repo's suite in a container (cached per image)."""
+    image_id = _image_id(image_tag)
+    if image_id and image_id in _P2P_CACHE:
+        return _P2P_CACHE[image_id]
+    passed, output = _discover_base_pass_to_pass_uncached(image_tag, timeout)
+    if image_id and passed:
+        _P2P_CACHE[image_id] = (passed, output)
+    return passed, output
+
+
+def _discover_base_pass_to_pass_uncached(image_tag: str, timeout: int) -> tuple[list[str], str]:
     cname = f"ictf-base-{uuid.uuid4().hex[:8]}"
     try:
         start = _run_docker(["run", "-d", "--name", cname, image_tag, "sleep", "600"], timeout=30)
@@ -87,7 +109,7 @@ def discover_base_pass_to_pass(image_tag: str, timeout: int = 300) -> tuple[list
                 "-q",
                 "-p",
                 "no:cacheprovider",
-                "--junitxml=/tmp/base.xml",
+                "--junitxml=/tmp/base.xml",  # noqa: S108 - path inside the throwaway container
                 "/app/tests",
             ],
             timeout=timeout,

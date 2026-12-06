@@ -133,3 +133,12 @@ def test_build_context_expands_methods_named_in_failure_output():
     with_failure, _ = code_context.build_context(spec, modules, extra_text="out = obj.to_info_dict()\nAssertionError")
     assert "info = {'a': 1}" not in without
     assert "info = {'a': 1}" in with_failure
+
+
+def test_new_files_must_stay_inside_the_repository():
+    import pytest
+    for bad in ["../outside.py", "/etc/passwd", "src/../../x.py", "C:/x.py", "src//x.py", ""]:
+        with pytest.raises(code_context.EditError):
+            code_context.apply_edits({}, [], {bad: "x = 1\n"})
+    out = code_context.apply_edits({}, [], {"src/pkg/new_mod.py": "x = 1\n"})
+    assert out == {"src/pkg/new_mod.py": "x = 1\n"}

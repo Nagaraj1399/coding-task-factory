@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline:
+    name: Pipeline (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test tools
+        run: pip install pytest ruff
+      - name: Lint
+        run: ruff check pipeline scripts
+      - name: Offline test suite
+        run: python -m pytest -q pipeline/tests_pipeline -m "not live and not docker"
+      - name: Zero-dependency runner used by the dashboard
+        run: python pipeline/tests_pipeline/run_suite.py "not live and not docker" --json > /dev/null
+      - name: Task packages are well formed
+        run: |
+          python - <<'PY'
+          import json, pathlib, re
+          tasks = [p.parent for p in pathlib.Path("tasks").glob("*/task.toml")]
+          assert tasks, "no task packages found"
+          for t in tasks:
+              toml = (t / "task.toml").read_text()
+              assert re.search(r'^base_commit\s*=\s*"[0-9a-f]{40}"', toml, re.M), t
+              for f in ["instruction.md", "environment/Dockerfile", "solution/solve.sh", "solution/solution.patch",
+                        "tests/test.sh", "tests/compute_reward.py"]:
+                  assert (t / f).is_file(), f"{t}/{f} missing"
+              assert json.loads((t / "tests/fail_to_pass.json").read_text()), f"{t}: empty fail_to_pass"
+              assert json.loads((t / "tests/pass_to_pass.json").read_text()), f"{t}: empty pass_to_pass"
+          print(f"{len(tasks)} task packages OK")
+          PY
+
+  dashboard:
+    name: Dashboard (TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run lint
+      - name: Production build
+        run: npm run build

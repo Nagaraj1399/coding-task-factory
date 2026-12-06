@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
-from dataclasses import dataclass
 import importlib.util
 import inspect
 import io
@@ -93,7 +92,7 @@ def _install_pytest_shim():
         except expected as exc:
             info.value = exc
             if match is not None and not re.search(match, str(exc)):
-                raise AssertionError(f"Regex {match!r} did not match {str(exc)!r}")
+                raise AssertionError(f"Regex {match!r} did not match {str(exc)!r}") from exc
         else:
             raise AssertionError(f"DID NOT RAISE {expected}")
 

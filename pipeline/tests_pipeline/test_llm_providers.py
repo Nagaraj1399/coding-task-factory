@@ -178,3 +178,19 @@ def test_default_timeout_is_five_minutes_and_timeouts_explain_fixes(monkeypatch)
     with pytest.raises(groq_client.GroqError, match="LLM_TIMEOUT_SEC"):
         groq_client.call_chat([{"role": "user", "content": "hi"}], max_retries=2)
     assert seen == [300, 300]
+
+
+def test_endpoint_rejects_non_https_base_url(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "file:///etc/passwd")
+    with pytest.raises(groq_client.GroqError, match="https"):
+        groq_client._endpoint("gemini")
+    monkeypatch.setenv("LLM_BASE_URL", "http://example.com/v1")
+    with pytest.raises(groq_client.GroqError, match="https"):
+        groq_client._endpoint("gemini")
+
+
+def test_endpoint_allows_https_and_local_http(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "https://proxy.example.com/v1/")
+    assert groq_client._endpoint("gemini") == "https://proxy.example.com/v1/chat/completions"
+    monkeypatch.setenv("LLM_BASE_URL", "http://localhost:8080/v1")
+    assert groq_client._endpoint("gemini") == "http://localhost:8080/v1/chat/completions"
