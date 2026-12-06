@@ -106,7 +106,67 @@ def validate_task_scope(spec: dict, summary: RepoSummary | None = None) -> None:
                 )
 
 
-def _call_groq(messages: list[dict], model: str = "openai/gpt-oss-120b") -> str:
+IDEATOR_AST_CHAR_BUDGET = 3000
+MAX_SYMBOLS_PER_KIND = 12
+MAX_TEST_FILES_LISTED = 25
+
+_AST_LINE_RE = re.compile(r"^(?P<path>[^:]+):\s*(?P<rest>.*)$")
+_AST_GROUP_RE = re.compile(r"(classes|functions)=\[([^\]]*)\]")
+
+
+def _top_level_items(group: str) -> list[str]:
+    """Split 'A(x, y), B, f' into ['A(x, y)', 'B', 'f'], ignoring commas inside parentheses."""
+    items, depth, current = [], 0, ""
+    for ch in group:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            items.append(current.strip())
+            current = ""
+            continue
+        current += ch
+    if current.strip():
+        items.append(current.strip())
+    return items
+
+
+def normalize_feature_id(raw: str) -> str:
+    """Lower snake_case, ASCII only, at most 60 characters (used for folder and test file names)."""
+    slug = re.sub(r"[^a-z0-9]+", "_", raw.lower()).strip("_")
+    return (slug[:60].rstrip("_") or "feature")
+
+
+def compact_ast_overview(lines: list[str], budget_chars: int = IDEATOR_AST_CHAR_BUDGET) -> str:
+    """Public classes and functions per module, capped so the prompt stays small."""
+    out: list[str] = []
+    used = 0
+    for line in lines:
+        m = _AST_LINE_RE.match(line)
+        if not m:
+            continue
+        groups = []
+        for kind, names in _AST_GROUP_RE.findall(m.group("rest")):
+            public = list(dict.fromkeys(
+                item for item in _top_level_items(names)
+                if item and not item.split("(")[0].startswith("_")
+            ))
+            if public:
+                extra = f" (+{len(public) - MAX_SYMBOLS_PER_KIND} more)" if len(public) > MAX_SYMBOLS_PER_KIND else ""
+                groups.append(f"{kind}: {', '.join(public[:MAX_SYMBOLS_PER_KIND])}{extra}")
+        if not groups:
+            continue
+        entry = f"- {m.group('path')}: {'; '.join(groups)}"
+        if used + len(entry) > budget_chars:
+            out.append("- ... (more modules omitted)")
+            break
+        out.append(entry)
+        used += len(entry)
+    return "\n".join(out) or "- (none)"
+
+
+def _call_groq(messages: list[dict], model: str | None = None) -> str:
     return groq_client.call_chat(
         messages=messages,
         model=model,
@@ -117,19 +177,21 @@ def _call_groq(messages: list[dict], model: str = "openai/gpt-oss-120b") -> str:
 def propose_task(
     summary: RepoSummary,
     used_axes: list[str],
-    model: str = "openai/gpt-oss-120b",
+    model: str | None = None,
 ) -> dict:
     axes_block = "\n".join(f"- {axis}" for axis in used_axes) or "- (none)"
-    ast_block = "\n".join(getattr(summary, "ast_overview", [])) or "- (none)"
+    ast_block = compact_ast_overview(list(getattr(summary, "ast_overview", []) or []))
     covered_areas = getattr(summary, "covered_feature_areas", []) or []
     covered_block = "\n".join(f"- {area}" for area in covered_areas) or "- (none)"
 
     existing_tests = getattr(summary, "existing_tests", {}) or {}
     if existing_tests:
         test_lines = [
-            f"- {path}: {len(names)} tests ({', '.join(names[:5])}{'...' if len(names) > 5 else ''})"
-            for path, names in sorted(existing_tests.items())[:20]
+            f"- {path}: {len(names)} tests"
+            for path, names in sorted(existing_tests.items())[:MAX_TEST_FILES_LISTED]
         ]
+        if len(existing_tests) > MAX_TEST_FILES_LISTED:
+            test_lines.append(f"- ... and {len(existing_tests) - MAX_TEST_FILES_LISTED} more test files")
         tests_block = "\n".join(test_lines)
     else:
         tests_block = "- (none)"
@@ -140,13 +202,17 @@ def propose_task(
         f"AST overview:\n{ast_block}\n\n"
         f"Existing test files:\n{tests_block}\n\n"
         f"Already-covered upstream feature areas (MUST NOT propose any of these):\n{covered_block}\n\n"
-        f"Already used variation axes (do NOT repeat):\n{axes_block}\n\n"
+        f"Variation axes already used in this batch (choose a clearly different part of the library, not a reworded variant):\n{axes_block}\n\n"
         "STRICT SCOPE RULES (mandatory):\n"
         "1. Propose NEW features or intentional behaviour changes ONLY.\n"
         "2. NO bug fixes, crash patches, or regression fixes.\n"
         "3. NO security exploits, vulnerability proofs-of-concept, or auth bypasses.\n"
         "4. NO network calls, HTTP requests, sockets, API keys, or credentials in tests or implementation.\n"
-        "5. The feature MUST NOT already exist in upstream pallets/click.\n\n"
+        "5. The feature MUST NOT already exist in upstream pallets/click.\n"
+        "6. ONE small, self-contained feature (not two combined): implementable in roughly 20-80 lines "
+        "across one or two source files, testable with 3-6 offline pytest tests.\n"
+        "7. feature_id is short snake_case naming the area and capability (e.g. <area>_<capability>); "
+        "varies_axis is a short kebab-case label of 2-5 words (e.g. <area>-<behaviour>).\n\n"
         "Propose one distinct feature task as strict JSON with keys: "
         "feature_id, title, context (str), varies_axis, requirements (list[str]), "
         "acceptance_criteria (list[str]), public_api_signatures (list[str]), "
@@ -167,5 +233,6 @@ def propose_task(
         model=model,
     )
     spec = json.loads(raw)
+    spec["feature_id"] = normalize_feature_id(str(spec.get("feature_id", "")) or str(spec.get("title", "feature")))
     validate_task_scope(spec, summary=summary)
     return spec

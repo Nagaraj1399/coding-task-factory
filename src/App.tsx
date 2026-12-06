@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { TaskOutcome } from './types/factory';
 import type { NavSection } from './data/uiCopy';
 import { useBatchRun } from './hooks/useBatchRun';
@@ -27,6 +27,23 @@ export default function App(_props: Readonly<AppProps>) {
   const repoName = result?.repo_name || repoNameFromUrl(batch.config.repo_url);
   const tasks = result?.tasks ?? [];
   const openNav = () => setNavOpen(true);
+  const mainRef = useRef<HTMLElement>(null);
+  const firstRender = useRef(true);
+
+  // Move keyboard and screen-reader focus to the new page when the section changes.
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    mainRef.current?.focus({ preventScroll: true });
+  }, [section]);
+
+  const statusMessage = batch.loading
+    ? batch.loading === 'disk' ? 'Loading results from disk…' : 'Loading sample data…'
+    : result
+      ? `${tasks.filter((t) => t.verified).length} of ${tasks.length} tasks verified.`
+      : '';
 
   const go = (next: NavSection) => {
     setSection(next);
@@ -40,6 +57,13 @@ export default function App(_props: Readonly<AppProps>) {
 
   return (
     <div className="min-h-screen flex bg-background text-on-background">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-md focus:top-md focus:z-50 focus:rounded-md focus:bg-primary focus:px-md focus:py-sm focus:text-on-primary focus:font-semibold"
+      >
+        Skip to main content
+      </a>
+      <p className="sr-only" role="status" aria-live="polite">{statusMessage}</p>
       <Sidebar
         active={section}
         onSelect={go}
@@ -50,7 +74,7 @@ export default function App(_props: Readonly<AppProps>) {
         mobileOpen={navOpen}
         onCloseMobile={() => setNavOpen(false)}
       />
-      <main className="flex-1 min-w-0">
+      <main id="main" ref={mainRef} tabIndex={-1} className="flex-1 min-w-0 focus:outline-none">
         <div className="max-w-[1280px] px-md sm:px-xl py-lg sm:py-xl">
           {section === 'batch' && (
             <RunBatchPage

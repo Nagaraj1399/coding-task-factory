@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import argparse
+import os
 import json
 from pathlib import Path
 import sys
-from typing import Sequence
+from collections.abc import Sequence
 
 import batch
 from batch import BatchResult, DockerUnavailableError, VariationExhaustedError, run_batch
+import groq_client
 from groq_client import GroqError
 from ictf_config import (
     ConfigError,
@@ -26,8 +28,8 @@ from ictf_config import (
 from task_ideator import TaskScopeError
 
 
-def run_pipeline(config: PipelineConfig) -> BatchResult:
-    return run_batch(config)
+def run_pipeline(config: PipelineConfig, seed_axes: list[str] | None = None) -> BatchResult:
+    return run_batch(config, seed_axes=seed_axes)
 
 
 def format_summary_table(result: BatchResult) -> str:
@@ -68,6 +70,7 @@ def write_tasks_jsonl(result: BatchResult, out_dir: str) -> Path:
                 "status": "PASS" if t.verified else "UNVERIFIED",
                 "attempts_used": t.attempts_used,
                 "task_dir": t.task_dir,
+                **({"model": t.model} if getattr(t, "model", "") else {}),
             }
         )
         for t in result.tasks
@@ -89,7 +92,22 @@ def _build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--test-dir", default=DEFAULT_TEST_DIR, help="Test directory relative to repo root.")
     gen.add_argument("--count", type=int, default=DEFAULT_TASK_COUNT, help="Number of tasks to generate (default: 5).")
     gen.add_argument("--out", default="tasks", help="Output directory for Harbor task folders.")
-    gen.add_argument("--model", default="openai/gpt-oss-120b", help="Groq model identifier.")
+    gen.add_argument(
+        "--append",
+        action="store_true",
+        help="Keep tasks already in --out, avoid their variation axes, and add --count new tasks.",
+    )
+    gen.add_argument(
+        "--model",
+        default=None,
+        help="Model id. Default: gemini-3.8-flash with Gemini, openai/gpt-oss-120b with Groq (or set LLM_MODEL).",
+    )
+    gen.add_argument(
+        "--provider",
+        choices=sorted(groq_client.PROVIDERS),
+        default=None,
+        help="Model provider. Default: gemini if GEMINI_API_KEY is set, else groq (or set LLM_PROVIDER).",
+    )
     gen.add_argument("--adapter", default=DEFAULT_ADAPTER, help="Repository adapter name (default: click).")
     gen.add_argument("--repo-url", default=DEFAULT_REPO_URL, help="Upstream Git repository URL.")
     gen.add_argument("--base-commit", default=DEFAULT_BASE_COMMIT, help="Full 40-char git commit SHA.")
@@ -108,7 +126,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not args.config and not args.repo:
             parser.error("generate requires either --config PATH or --repo PATH")
 
+        if args.provider:
+            os.environ["LLM_PROVIDER"] = args.provider
+        if args.model:
+            os.environ["LLM_MODEL"] = args.model
+
         try:
+            provider = groq_client.resolve_provider()
+            print(
+                f"Model: {groq_client.resolve_model(args.model, provider)} via {provider}",
+                file=sys.stderr,
+            )
             if args.config:
                 config = load_config(args.config)
             else:
@@ -119,7 +147,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     package_dir=args.package_dir,
                     test_dir=args.test_dir,
                     task_count=args.count,
-                    model=args.model,
+                    model=args.model or groq_client.PROVIDERS[provider]["default_model"],
                     out_dir=args.out,
                     max_ideation_retries=args.max_ideation_retries,
                     adapter=args.adapter,
@@ -135,9 +163,28 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "Docker daemon is unavailable. Install and start Docker before running generate."
                 )
 
-            result = run_pipeline(config)
-            write_tasks_jsonl(result, config.out_dir)
-            print(format_summary_table(result))
+            existing: list = []
+            if args.append:
+                existing = batch.load_existing_outcomes(config.out_dir)
+                print(f"Appending to {len(existing)} existing task(s) in {config.out_dir}.", file=sys.stderr)
+                result = run_pipeline(config, seed_axes=[t.varies_axis for t in existing])
+            else:
+                result = run_pipeline(config)
+
+            new_ids = {t.feature_id for t in result.tasks}
+            merged = BatchResult(
+                tasks=[t for t in existing if t.feature_id not in new_ids] + list(result.tasks),
+                stopped_reason=getattr(result, "stopped_reason", None),
+            )
+            write_tasks_jsonl(merged, config.out_dir)
+            print(format_summary_table(merged))
+            if merged.stopped_reason:
+                print(
+                    f"Error: the batch stopped early ({merged.stopped_reason}). Finished tasks were saved; "
+                    "rerun with --append to add the rest.",
+                    file=sys.stderr,
+                )
+                return 1
             return 0
         except (
             ConfigError,

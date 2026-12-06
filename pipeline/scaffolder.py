@@ -122,6 +122,14 @@ def _derive_repo_name(repo_url: str, fallback: str = "pallets/click") -> str:
     return fallback
 
 
+def _inside(root: Path, rel_path: str) -> Path:
+    """Resolve rel_path under root, refusing anything that would land outside it (model output is untrusted)."""
+    dest = (root / rel_path).resolve()
+    if not dest.is_relative_to(root.resolve()):
+        raise ValueError(f"Refusing to write outside the repository: {rel_path!r}")
+    return dest
+
+
 def _build_git_unified_diff(
     base_repo_dir: Path,
     commit_sha: str,
@@ -151,7 +159,7 @@ def _build_git_unified_diff(
                 )
                 created_files: list[str] = []
                 for rel_path, new_content in sorted(reference_files.items()):
-                    dest = work_dir / rel_path
+                    dest = _inside(work_dir, rel_path)
                     if not dest.exists():
                         created_files.append(rel_path)
                     dest.parent.mkdir(parents=True, exist_ok=True)

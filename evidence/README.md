@@ -66,27 +66,38 @@ Reward interpretation (per `tests/compute_reward.py`):
 
 ## 3. Mutation Testing Reports (`mutation_report.json`)
 
-Mutation testing audits the strength of `tests/test_feature_<feature_id>.py` by injecting targeted faults (flipped boolean conditions, removed validation raises, altered defaults, off-by-one splits) into `solution/solution.patch` and running `tests/test.sh` in the task container.
+`scripts/mutation_test.py` checks how strong each task's feature tests are. It applies the reference
+`solution/solution.patch` to a clean click checkout, makes small faults in the added lines (flipped
+comparisons, `and`↔`or`, `True`↔`False`, negated `if`, `return None`, `raise` → `pass`) and reruns the
+graded tests from `fail_to_pass.json`. A mutant is caught when at least one of them fails. It runs
+locally with the click virtual environment; Docker and the model are not needed.
 
-Expected JSON format (automatically loaded by Harbor Inspector & Variation Map):
+```bash
+python scripts/mutation_test.py --repo ./click --tasks tasks --evidence evidence
+```
+
+Report format (read by the dashboard):
 
 ```json
 {
   "feature_id": "<feature_id>",
-  "caught": 7,
-  "total": 8,
+  "graded_tests": 5,
+  "reference_failing_feature_tests": [],
+  "total": 5,
+  "caught": 4,
+  "survived": 1,
+  "score": 0.8,
   "mutants": [
-    {
-      "id": "M1",
-      "description": "Invert conflict length threshold from > 1 to > 2",
-      "status": "caught",
-      "killed_by": "tests.test_feature_<feature_id>::test_..."
-    }
+    {"id": 1, "file": "src/click/types.py", "operator": "negate-if",
+     "original": "if ext not in allowed:", "mutated": "if not (ext not in allowed):",
+     "caught": true, "detail": "FAILED tests/test_feature_x.py::test_rejects_bad_extension"}
   ]
 }
 ```
 
-Any surviving mutant indicates an under-specified assertion and triggers either test strengthening or documentation in `failure_cases_and_fixes.md`.
+`evidence/mutation_summary.md` has the table for all tasks. A non-empty
+`reference_failing_feature_tests` means the reference fails part of its own test file, so that
+behaviour is not graded. The validator now rejects such tasks.
 
 ---
 
@@ -98,5 +109,6 @@ Real-world validation against `pallets/click` surfaced several concrete failure 
 2. **AST vs. Parametrized Pytest Node IDs**: Static AST discovery missed parametrized cases like `tests.test_options::test_flag[True]`. Replaced with live container `pytest --junitxml=/tmp/base.xml` discovery and exact `<classname>::<name>` matching.
 3. **Harbor 0.25 Schema Compliance**: Upgraded `task.toml` from `version = "1.0"` to `schema_version = "1.4"` with `[task]`, `[environment] build_timeout_sec = 900`, and `[verifier] environment_mode = "shared"` (removing deprecated `reward_path`) so `harbor lint` passes with only the expected `shared-verifier` advisory.
 4. **Checkout Drift Prevention**: Enforced exact `git -C <repo_root> rev-parse HEAD == base_commit` in `ClickAdapter.summarize()` and pinned `pytest==9.2.0` in `environment/Dockerfile`.
+5. **Oracle 1.0 hiding ungraded behaviour**: Mutation testing showed 3 tasks that passed Harbor (nop 0.0, oracle 1.0) while their reference failed some of their own feature tests (a `NameError` on the error path in two, a wrong command name in the third). The validator had dropped those tests from `fail_to_pass.json`. It now rejects any task whose reference fails a feature test, and the 3 tasks are kept in `failure_cases/run5_reference_fails_own_tests/`.
 
 When generating a new 5-task submission batch, append any task-specific self-healing retries, surviving mutants, or manual patch/test adjustments to `evidence/failure_cases_and_fixes.md` so reviewers have a complete audit trail.

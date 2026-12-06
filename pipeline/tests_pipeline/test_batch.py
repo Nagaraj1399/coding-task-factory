@@ -184,3 +184,85 @@ def test_run_batch_result_task_count_matches_config(tmp_path: Path, monkeypatch)
     result = batch.run_batch(cfg)
     assert len(result.tasks) == 3
     assert [t.varies_axis for t in result.tasks] == ["axis-1", "axis-2", "axis-3"]
+
+
+def test_run_batch_does_not_send_repository_test_names_as_used_axes(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(batch, "ensure_docker_available", lambda: None)
+    monkeypatch.setattr(validator, "run_harbor_lint", lambda task_dir: {"available": False, "passed": True})
+    seen_used = []
+
+    def fake_propose(summary, used):
+        seen_used.append(list(used))
+        return {"feature_id": f"f{len(seen_used)}", "varies_axis": f"axis-{len(seen_used)}"}
+
+    monkeypatch.setattr(task_ideator, "propose_task", fake_propose)
+    monkeypatch.setattr(
+        reference_solver,
+        "generate_reference",
+        lambda **kwargs: reference_solver.ReferenceAttempt(
+            files={}, feature_test_code="", attempts_used=1, verified=True, last_failure_output=None
+        ),
+    )
+    monkeypatch.setattr(scaffolder, "scaffold_task", lambda **kwargs: (kwargs["out_dir"] / kwargs["spec"]["feature_id"]))
+    cfg = PipelineConfig(repo_root="sample_repo", adapter="shelfkeeper_demo", task_count=2, out_dir=str(tmp_path / "out"))
+    batch.run_batch(cfg)
+    assert seen_used == [[], ["axis-1"]]
+
+
+def test_batch_returns_partial_result_when_model_fails(tmp_path: Path, monkeypatch):
+    from groq_client import GroqError
+
+    monkeypatch.setattr(batch, "ensure_docker_available", lambda: None)
+    monkeypatch.setattr(validator, "run_harbor_lint", lambda task_dir: {"available": False, "passed": True})
+    calls = {"n": 0}
+
+    def fake_propose(summary, used):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise GroqError("HTTP 429: quota exceeded")
+        return {"feature_id": "first", "varies_axis": "axis-one"}
+
+    monkeypatch.setattr(task_ideator, "propose_task", fake_propose)
+    monkeypatch.setattr(
+        reference_solver,
+        "generate_reference",
+        lambda **kwargs: reference_solver.ReferenceAttempt(
+            files={}, feature_test_code="", attempts_used=1, verified=True, last_failure_output=None
+        ),
+    )
+    monkeypatch.setattr(scaffolder, "scaffold_task", lambda **kwargs: (kwargs["out_dir"] / kwargs["spec"]["feature_id"]))
+    cfg = PipelineConfig(repo_root="sample_repo", adapter="shelfkeeper_demo", task_count=3, out_dir=str(tmp_path / "out"))
+    result = batch.run_batch(cfg)
+    assert [t.feature_id for t in result.tasks] == ["first"]
+    assert "quota" in (result.stopped_reason or "")
+
+
+def test_seed_axes_are_avoided_and_existing_tasks_load(tmp_path: Path, monkeypatch):
+    out = tmp_path / "tasks"
+    (out / "old_task").mkdir(parents=True)
+    (out / "old_task" / "task.toml").write_text('[metadata]\nfeature_id = "old_task"\nvariation_axis = "old-axis"\n')
+    existing = batch.load_existing_outcomes(out)
+    assert [(t.feature_id, t.varies_axis, t.verified) for t in existing] == [("old_task", "old-axis", False)]
+
+    monkeypatch.setattr(batch, "ensure_docker_available", lambda: None)
+    monkeypatch.setattr(validator, "run_harbor_lint", lambda task_dir: {"available": False, "passed": True})
+    proposals = iter([{"feature_id": "dup", "varies_axis": "Old-Axis"}, {"feature_id": "fresh", "varies_axis": "new-axis"}])
+    seen = []
+
+    def fake_propose(summary, used):
+        seen.append(list(used))
+        return next(proposals)
+
+    monkeypatch.setattr(task_ideator, "propose_task", fake_propose)
+    monkeypatch.setattr(
+        reference_solver,
+        "generate_reference",
+        lambda **kwargs: reference_solver.ReferenceAttempt(
+            files={}, feature_test_code="", attempts_used=1, verified=True, last_failure_output=None
+        ),
+    )
+    monkeypatch.setattr(scaffolder, "scaffold_task", lambda **kwargs: (kwargs["out_dir"] / kwargs["spec"]["feature_id"]))
+    cfg = PipelineConfig(repo_root="sample_repo", adapter="shelfkeeper_demo", task_count=1, out_dir=str(out))
+    result = batch.run_batch(cfg, seed_axes=["old-axis"])
+    assert [t.feature_id for t in result.tasks] == ["fresh"]
+    assert seen[0] == ["old-axis"]

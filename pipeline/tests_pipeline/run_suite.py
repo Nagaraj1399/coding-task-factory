@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
-from dataclasses import dataclass
 import importlib.util
 import inspect
 import io
@@ -93,7 +92,7 @@ def _install_pytest_shim():
         except expected as exc:
             info.value = exc
             if match is not None and not re.search(match, str(exc)):
-                raise AssertionError(f"Regex {match!r} did not match {str(exc)!r}")
+                raise AssertionError(f"Regex {match!r} did not match {str(exc)!r}") from exc
         else:
             raise AssertionError(f"DID NOT RAISE {expected}")
 
@@ -141,7 +140,7 @@ def run_all(marker_filter: str = "not live and not docker") -> dict:
     _install_pytest_shim()
 
     has_docker = _docker_running()
-    has_groq = bool(os.environ.get("GROQ_API_KEY", "").strip())
+    has_groq = bool(os.environ.get("GEMINI_API_KEY", "").strip() or os.environ.get("GROQ_API_KEY", "").strip())
 
     results = []
     passed = 0
@@ -172,7 +171,7 @@ def run_all(marker_filter: str = "not live and not docker") -> dict:
                 if "live" not in markers:
                     continue
                 if not (has_docker and has_groq):
-                    skip_reason = "Live test requires GROQ_API_KEY and running Docker daemon"
+                    skip_reason = "Live test requires GEMINI_API_KEY or GROQ_API_KEY and a running Docker daemon"
 
             t0 = time.perf_counter()
             if skip_reason:

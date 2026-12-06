@@ -88,6 +88,19 @@ def test_compute_verdict_enforces_oracle_1_baseline_0_and_all_p2p_baseline_pass(
     )
     assert broken_p2p["verified"] is False
 
+    # A feature test that fails with the reference solution -> UNVERIFIED, even at oracle 1.0
+    dropped = validator.compute_verdict(
+        oracle_reward=1.0,
+        baseline_reward=0.0,
+        pass_to_pass=p2p,
+        baseline_passed_ids=p2p,
+        baseline_failed_ids=["tests.test_feature_x::test_new"],
+        reference_failing_feature_tests=["tests.test_feature_x::test_error_path"],
+    )
+    assert dropped["verified"] is False
+    assert dropped["all_feature_tests_pass_on_reference"] is False
+    assert ok["all_feature_tests_pass_on_reference"] is True
+
 
 def test_run_harbor_lint_saves_evidence_and_allows_only_shared_verifier(tmp_path: Path, monkeypatch):
     task_dir = tmp_path / "tasks" / "feat_demo"
@@ -127,3 +140,28 @@ def test_run_harbor_lint_saves_evidence_and_allows_only_shared_verifier(tmp_path
     res_bad = validator.run_harbor_lint(task_dir)
     assert res_bad["passed"] is False
     assert any("missing-schema-version" in f for f in res_bad["disallowed_findings"])
+
+
+def test_pass_to_pass_discovery_is_cached_per_image(monkeypatch):
+    validator._P2P_CACHE.clear()
+    runs = []
+    monkeypatch.setattr(validator, "_image_id", lambda tag: "sha256:same-image")
+
+    def fake_uncached(tag, timeout):
+        runs.append(tag)
+        return ["tests.test_basic::test_ok"], "1 passed"
+
+    monkeypatch.setattr(validator, "_discover_base_pass_to_pass_uncached", fake_uncached)
+    first = validator.discover_base_pass_to_pass("ictf-task_a:latest")
+    second = validator.discover_base_pass_to_pass("ictf-task_b:latest")
+    assert first == second == (["tests.test_basic::test_ok"], "1 passed")
+    assert runs == ["ictf-task_a:latest"]
+    validator._P2P_CACHE.clear()
+
+
+def test_pass_to_pass_failure_is_not_cached(monkeypatch):
+    validator._P2P_CACHE.clear()
+    monkeypatch.setattr(validator, "_image_id", lambda tag: "sha256:img")
+    monkeypatch.setattr(validator, "_discover_base_pass_to_pass_uncached", lambda tag, timeout: ([], "boom"))
+    assert validator.discover_base_pass_to_pass("ictf-x:latest") == ([], "boom")
+    assert validator._P2P_CACHE == {}

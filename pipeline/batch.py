@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from adapters import get_adapter
+from groq_client import GroqError
 from ictf_config import PipelineConfig
 import reference_solver
 import scaffolder
@@ -30,11 +34,51 @@ class TaskOutcome:
     verified: bool
     attempts_used: int
     task_dir: str
+    model: str = ""
 
 
 @dataclass
 class BatchResult:
     tasks: list[TaskOutcome]
+    stopped_reason: str | None = None
+
+
+def load_existing_outcomes(out_dir: str | Path) -> list[TaskOutcome]:
+    """Tasks already in an output folder: from tasks.jsonl, plus task folders it does not list."""
+    root = Path(out_dir)
+    outcomes: dict[str, TaskOutcome] = {}
+    jsonl = root / "tasks.jsonl"
+    if jsonl.is_file():
+        for line in jsonl.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            outcomes[rec["feature_id"]] = TaskOutcome(
+                feature_id=rec["feature_id"],
+                varies_axis=rec.get("varies_axis", ""),
+                verified=bool(rec.get("verified")),
+                attempts_used=int(rec.get("attempts_used", 0)),
+                task_dir=rec.get("task_dir", str(root / rec["feature_id"])),
+                model=rec.get("model", ""),
+            )
+    if root.is_dir():
+        for toml_path in sorted(root.glob("*/task.toml")):
+            feature_id = toml_path.parent.name
+            if feature_id in outcomes:
+                continue
+            axis_match = re.search(r'^variation_axis\s*=\s*"([^"]*)"', toml_path.read_text(encoding="utf-8"), re.MULTILINE)
+            print(
+                f"Note: {feature_id} has no tasks.jsonl record; listing it as unverified.",
+                file=sys.stderr,
+            )
+            outcomes[feature_id] = TaskOutcome(
+                feature_id=feature_id,
+                varies_axis=axis_match.group(1) if axis_match else "",
+                verified=False,
+                attempts_used=0,
+                task_dir=str(toml_path.parent),
+            )
+    return list(outcomes.values())
 
 
 def _normalize_axis(axis: str) -> str:
@@ -120,7 +164,11 @@ def _scaffold_atomic(
     return target
 
 
-def run_batch(config: PipelineConfig) -> BatchResult:
+def _progress(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
+
+
+def run_batch(config: PipelineConfig, seed_axes: list[str] | None = None) -> BatchResult:
     if ensure_docker_available() is False:
         raise DockerUnavailableError("Docker daemon is unavailable. Start Docker and retry.")
 
@@ -130,71 +178,83 @@ def run_batch(config: PipelineConfig) -> BatchResult:
     out_root = Path(config.out_dir)
     out_root.mkdir(parents=True, exist_ok=True)
 
-    used_axes = list(getattr(summary, "used_axes", []))
-    seen_normalized = {_normalize_axis(ax) for ax in used_axes}
+    # Variation is enforced between the tasks of this batch. The repository's own test
+    # names are not variation axes, and listing all of them overflows the model prompt.
+    used_axes: list[str] = [ax for ax in (seed_axes or []) if ax]
+    seen_normalized: set[str] = {_normalize_axis(ax) for ax in used_axes}
     repo_name = getattr(summary, "repo_name", "") or None
     outcomes: list[TaskOutcome] = []
 
-    for _ in range(config.task_count):
-        spec = None
-        last_axis = ""
-        last_scope_err: str | None = None
-        for _attempt in range(config.max_ideation_retries):
-            try:
-                candidate = task_ideator.propose_task(summary, used_axes)
-            except TaskScopeError as exc:
-                last_scope_err = str(exc)
-                continue
-            axis = str(candidate.get("varies_axis", ""))
-            norm = _normalize_axis(axis)
-            last_axis = axis
-            if norm and norm not in seen_normalized:
-                spec = candidate
-                seen_normalized.add(norm)
-                used_axes.append(axis)
-                break
+    for task_no in range(1, config.task_count + 1):
+        try:
+            spec = None
+            last_axis = ""
+            last_scope_err: str | None = None
+            for _attempt in range(config.max_ideation_retries):
+                _progress(f"[task {task_no}/{config.task_count}] asking the model for a feature idea...")
+                try:
+                    candidate = task_ideator.propose_task(summary, used_axes)
+                except TaskScopeError as exc:
+                    last_scope_err = str(exc)
+                    _progress(f"[task {task_no}/{config.task_count}] idea rejected (scope): {exc}")
+                    continue
+                axis = str(candidate.get("varies_axis", ""))
+                norm = _normalize_axis(axis)
+                last_axis = axis
+                if norm and norm not in seen_normalized:
+                    spec = candidate
+                    seen_normalized.add(norm)
+                    used_axes.append(axis)
+                    _progress(f"[task {task_no}/{config.task_count}] accepted: {candidate.get('title', axis)} ({axis})")
+                    break
+                _progress(f"[task {task_no}/{config.task_count}] idea rejected: axis '{axis}' repeats an earlier task")
 
-        if spec is None:
-            if last_scope_err and not last_axis:
+            if spec is None:
+                if last_scope_err and not last_axis:
+                    raise VariationExhaustedError(
+                        f"Ideation exhausted {config.max_ideation_retries} retries due to scope violations: {last_scope_err}"
+                    )
                 raise VariationExhaustedError(
-                    f"Ideation exhausted {config.max_ideation_retries} retries due to scope violations: {last_scope_err}"
+                    f"Ideation exhausted {config.max_ideation_retries} retries with repeated axis '{last_axis}'."
                 )
-            raise VariationExhaustedError(
-                f"Ideation exhausted {config.max_ideation_retries} retries with repeated axis '{last_axis}'."
+
+            ref_attempt = reference_solver.generate_reference(
+                spec=spec,
+                repo_summary=summary,
+                model=config.model,
             )
 
-        ref_attempt = reference_solver.generate_reference(
-            spec=spec,
-            repo_summary=summary,
-            model=config.model,
-        )
-
-        task_dir = _scaffold_atomic(
-            spec=spec,
-            commit_sha=config.base_commit,
-            base_repo_dir=config.repo_root,
-            out_root=out_root,
-            reference_files=ref_attempt.files,
-            feature_test_code=ref_attempt.feature_test_code,
-            config=config,
-            repo_name=repo_name,
-            fail_to_pass=ref_attempt.fail_to_pass,
-            pass_to_pass=ref_attempt.pass_to_pass,
-        )
-
-        lint_result = validator.run_harbor_lint(task_dir)
-        task_verified = bool(ref_attempt.verified) and (
-            not lint_result["available"] or bool(lint_result["passed"])
-        )
-
-        outcomes.append(
-            TaskOutcome(
-                feature_id=spec["feature_id"],
-                varies_axis=spec["varies_axis"],
-                verified=task_verified,
-                attempts_used=ref_attempt.attempts_used,
-                task_dir=str(task_dir),
+            task_dir = _scaffold_atomic(
+                spec=spec,
+                commit_sha=config.base_commit,
+                base_repo_dir=config.repo_root,
+                out_root=out_root,
+                reference_files=ref_attempt.files,
+                feature_test_code=ref_attempt.feature_test_code,
+                config=config,
+                repo_name=repo_name,
+                fail_to_pass=ref_attempt.fail_to_pass,
+                pass_to_pass=ref_attempt.pass_to_pass,
             )
-        )
+
+            lint_result = validator.run_harbor_lint(task_dir)
+            task_verified = bool(ref_attempt.verified) and (
+                not lint_result["available"] or bool(lint_result["passed"])
+            )
+
+            outcomes.append(
+                TaskOutcome(
+                    feature_id=spec["feature_id"],
+                    varies_axis=spec["varies_axis"],
+                    verified=task_verified,
+                    attempts_used=ref_attempt.attempts_used,
+                    task_dir=str(task_dir),
+                    model=str(config.model or ""),
+                )
+            )
+
+        except GroqError as exc:
+            _progress(f"[task {task_no}/{config.task_count}] stopped: model error ({str(exc)[:160]})")
+            return BatchResult(tasks=outcomes, stopped_reason=str(exc))
 
     return BatchResult(tasks=outcomes)

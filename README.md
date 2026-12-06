@@ -17,11 +17,30 @@ Before running live generation or Harbor validation, verify the following prereq
 2. **Python 3.11+** (`tomllib` stdlib support; zero third-party runtime dependencies for the core pipeline)
 3. **git** available on `PATH`
 4. **Harbor `0.25.*`** installed (`pip install "harbor==0.25.*"`)
-5. **Model API key** exported in an environment variable — by default:
+5. **Model API key** exported in an environment variable. Gemini is the default when its key is set:
    ```bash
-   export GROQ_API_KEY="your-groq-api-key"
+   export GEMINI_API_KEY="your-gemini-api-key"   # from https://aistudio.google.com/apikey
    ```
-   (Default model: `openai/gpt-oss-120b` via Groq Chat Completions API; override via `--model` or TOML config.)
+   - Default model: `gemini-3.8-flash` through Gemini's OpenAI-compatible API. Override with `--model` or `LLM_MODEL`.
+   - Groq also works: `export GROQ_API_KEY=...` and pass `--provider groq` (default model `openai/gpt-oss-120b`).
+   - The CLI prints the model and provider it uses before starting. Rate-limit responses (HTTP 429) are waited out and retried automatically.
+   - Busy-provider responses (HTTP 502/503/504) are retried with increasing waits. Each model call waits up to 300 seconds; change it with `LLM_TIMEOUT_SEC`. If replies are slow, `export LLM_REASONING_EFFORT=low` asks the model to think less.
+
+---
+
+## Generate and validate (real run)
+
+```bash
+export GEMINI_API_KEY="..."                      # model key
+python pipeline/cli.py generate --adapter click --repo ./click --count 5 --out tasks
+bash scripts/validate_with_harbor.sh tasks evidence   # Harbor nop + oracle on every task
+python scripts/mutation_test.py --repo ./click --tasks tasks --evidence evidence   # how many injected faults the tests catch
+```
+
+`validate_with_harbor.sh` writes `evidence/<task>/harbor_nop.log`, `harbor_oracle.log` and their
+`result.json` files, plus `evidence/rewards.md` / `rewards.json`. A task passes when nop scores 0.0 and
+oracle scores 1.0. `mutation_test.py` writes `evidence/<task>/mutation_report.json` and
+`evidence/mutation_summary.md`.
 
 ---
 
@@ -110,10 +129,15 @@ harbor run --path tasks --agent oracle
 ### Run the pipeline unit & contract tests (no Docker or API key required)
 
 ```bash
-python3 pipeline/tests_pipeline/run_suite.py
+npm test                                   # same as: python3 -m pytest -q pipeline/tests_pipeline -m "not live and not docker"
+ruff check pipeline scripts                # lint (config in pyproject.toml)
+python3 pipeline/tests_pipeline/run_suite.py "not live and not docker"   # zero-dependency runner used by the dashboard
 ```
 
-Runs all offline suites (`test_ictf_config`, `test_adapters`, `test_scaffolder`, `test_validator`, `test_groq_client`, `test_task_ideator`, `test_reference_solver`, `test_batch`, `test_cli`).
+100 offline tests cover every pipeline stage, the LLM client (with recorded replies), edit safety, the validator's
+verdict rules and the mutation script. Docker and live suites are marked and skipped unless Docker or a key is
+available. GitHub Actions (`.github/workflows/ci.yml`) runs the tests, lint, dashboard type check and build on
+every push.
 
 ### Launch the Inspection Dashboard
 
@@ -134,5 +158,8 @@ Dashboard views:
 
 ## Documentation & Evidence
 
+- [agent.md](agent.md) — Guide for AI agents and reviewers: five-minute verification, pipeline map, task contract, rules for changes, and where each judging criterion is evidenced.
+- [SECURITY.md](SECURITY.md) — Secret handling, untrusted model output, and dashboard server hardening.
+- [failure_cases/](failure_cases/) — Every rejected task with its Harbor logs, a diagnosis, and the pipeline fix it led to.
 - [docs/TECHNICAL.md](docs/TECHNICAL.md) — Architecture, design decisions, `[verifier] environment_mode = "shared"`, model choices, variation strategy, and `RepoAdapter` extension guide for `colinhacks/zod` and `open-source-parsers/jsoncpp`.
 - [evidence/README.md](evidence/README.md) — Guide to the `evidence/` folder (Harbor lint & run logs, rewards table, mutation testing reports, failure cases, and manual fixes).

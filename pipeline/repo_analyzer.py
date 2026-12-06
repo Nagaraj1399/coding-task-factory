@@ -32,8 +32,8 @@ def _git_head_sha(repo_root: Path) -> str:
         )
         if proc.returncode == 0 and proc.stdout.strip():
             return proc.stdout.strip()
-    except Exception:
-        pass
+    except (OSError, subprocess.SubprocessError):
+        pass  # not a git checkout or git missing: fall back to the all-zero SHA below
     return "0000000000000000000000000000000000000000"
 
 
