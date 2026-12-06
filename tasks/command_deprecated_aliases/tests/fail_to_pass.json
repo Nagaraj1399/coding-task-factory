@@ -1,0 +1,5 @@
+[
+  "tests.test_feature_command_deprecated_aliases::test_deprecated_alias_warning_default_and_custom",
+  "tests.test_feature_command_deprecated_aliases::test_alias_help_visibility",
+  "tests.test_feature_command_deprecated_aliases::test_add_alias_non_existent_target"
+]

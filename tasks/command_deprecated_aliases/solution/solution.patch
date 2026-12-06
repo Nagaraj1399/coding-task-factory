@@ -1,0 +1,72 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..4b60371 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1771,6 +1771,8 @@ class Group(Command):
+ 
+         self.subcommand_metavar = subcommand_metavar
+         self.chain = chain
++        self.show_aliases_in_help: bool = kwargs.pop("show_aliases_in_help", False)
++        self._aliases: dict[str, dict[str, t.Any]] = {}
+         # The result callback that is stored. This can be set or
+         # overridden with the :func:`result_callback` decorator.
+         self._result_callback = result_callback
+@@ -1956,14 +1958,38 @@ class Group(Command):
+ 
+         return decorator
+ 
++    def add_alias(
++        self, alias: str, target: str, *, deprecated: bool | str = False
++    ) -> None:
++        """Registers an alias pointing to an existing command."""
++        if target not in self.commands:
++            raise ValueError(f"Target command {target!r} does not exist in group.")
++        self._aliases[alias] = {"target": target, "deprecated": deprecated}
++
++    def get_aliases(self) -> dict[str, dict[str, t.Any]]:
++        """Returns a mapping of registered aliases."""
++        return dict(self._aliases)
++
++    @property
++    def aliases(self) -> dict[str, dict[str, t.Any]]:
++        return self._aliases
++
+     def get_command(self, ctx: Context, cmd_name: str) -> Command | None:
+         """Given a context and a command name, this returns a :class:`Command`
+         object if it exists or returns ``None``.
+         """
+-        return self.commands.get(cmd_name)
++        cmd = self.commands.get(cmd_name)
++        if cmd is not None:
++            return cmd
++        if cmd_name in self._aliases:
++            target_name = self._aliases[cmd_name]["target"]
++            return self.commands.get(target_name)
++        return None
+ 
+     def list_commands(self, ctx: Context) -> list[str]:
+         """Returns a list of subcommand names in the order they should appear."""
++        if getattr(self, "show_aliases_in_help", False):
++            return sorted(set(self.commands) | set(self._aliases))
+         return sorted(self.commands)
+ 
+     def collect_usage_pieces(self, ctx: Context) -> list[str]:
+@@ -2099,6 +2125,18 @@ class Group(Command):
+             cmd_name = ctx.token_normalize_func(cmd_name)
+             cmd = self.get_command(ctx, cmd_name)
+ 
++        if cmd is not None and cmd_name in self._aliases:
++            alias_info = self._aliases[cmd_name]
++            dep = alias_info.get("deprecated")
++            if dep:
++                if isinstance(dep, str):
++                    msg = dep
++                else:
++                    target = alias_info["target"]
++                    msg = f'Command "{cmd_name}" is deprecated; use "{target}" instead.'
++                import warnings
++                warnings.warn(msg, FutureWarning, stacklevel=2)
++
+         # If we don't find the command we want to show an error message
+         # to the user that it was not provided.  However, there is
+         # something else we should do: if the first argument looks like

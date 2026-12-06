@@ -1,0 +1,58 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..09c8a0e 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1384,6 +1384,28 @@ class Command:
+             if value is UNSET:
+                 ctx.params[name] = None
+ 
++        for param in self.get_params(ctx):
++            if isinstance(param, Option) and param.required_together:
++                source = ctx.get_parameter_source(param.name)
++                if source is not None and source != ParameterSource.DEFAULT:
++                    missing = []
++                    for req in param.required_together:
++                        # find parameter by name or option flag
++                        req_param = None
++                        for p in self.get_params(ctx):
++                            if p.name == req or req in getattr(p, "opts", ()) or req in getattr(p, "secondary_opts", ()):
++                                req_param = p
++                                break
++                        req_source = ctx.get_parameter_source(req_param.name if req_param else req)
++                        if req_source is None or req_source == ParameterSource.DEFAULT:
++                            missing.append(req)
++                    if missing:
++                        raise exceptions.BadOptionUsage(
++                            param.opts[0] if param.opts else (param.name or ""),
++                            f"Option {param.opts[0] if param.opts else repr(param.name)} requires the following option(s): {', '.join(missing)}.",
++                            ctx,
++                        )
++
+         if args and not ctx.allow_extra_args and not ctx.resilient_parsing:
+             ctx.fail(
+                 ngettext(
+@@ -2999,6 +3021,7 @@ class Option(Parameter):
+         show_choices: bool = True,
+         show_envvar: bool = False,
+         deprecated: bool | str = False,
++        required_together: cabc.Sequence[str] | None = None,
+         **attrs: t.Any,
+     ) -> None:
+         super().__init__(
+@@ -3053,6 +3076,7 @@ class Option(Parameter):
+         self.show_default = show_default
+         self.show_choices = show_choices
+         self.show_envvar = show_envvar
++        self.required_together = list(required_together) if required_together is not None else None
+ 
+         # Phase 5: validate. Raises on illegal kwarg combinations.
+         self._validate(prompt, deprecated)
+@@ -3217,6 +3241,8 @@ class Option(Parameter):
+             count=self.count,
+             hidden=self.hidden,
+         )
++        if self.required_together is not None:
++            info_dict["required_together"] = self.required_together
+         return info_dict
+ 
+     def get_default(

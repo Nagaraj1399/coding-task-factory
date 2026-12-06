@@ -1,0 +1,5 @@
+[
+  "tests.test_feature_core_option_required_together::test_option_required_together_success",
+  "tests.test_feature_core_option_required_together::test_option_required_together_omitted_is_ok",
+  "tests.test_feature_core_option_required_together::test_option_required_together_info_dict"
+]
