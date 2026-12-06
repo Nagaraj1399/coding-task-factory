@@ -75,3 +75,36 @@ def test_apply_edits_chains_edits_and_adds_new_files():
     )
     assert "def helper(value, step=1):\n    return value + step" in out["pkg/widget.py"]
     assert out["pkg/new.py"] == "X = 1\n"
+
+
+def test_append_adds_code_at_end_of_file():
+    out = code_context.apply_edits({"pkg/widget.py": MODULE}, [{"path": "pkg/widget.py", "append": "class Extra:\n    pass\n"}])
+    assert out["pkg/widget.py"].endswith('return "x" * 500\n\n\nclass Extra:\n    pass\n')
+
+
+def test_trailing_whitespace_differences_are_tolerated():
+    out = code_context.apply_edits(
+        {"pkg/widget.py": MODULE},
+        [{"path": "pkg/widget.py", "search": "def helper(value):   \n    return value + 1   ", "replace": "def helper(value):\n    return value + 2"}],
+    )
+    assert "return value + 2\n" in out["pkg/widget.py"]
+
+
+def test_not_found_error_shows_the_closest_real_lines():
+    with pytest.raises(code_context.EditError) as info:
+        code_context.apply_edits(
+            {"pkg/widget.py": MODULE},
+            [{"path": "pkg/widget.py", "search": "    def resize(self, new_size):\n        return new_size", "replace": "x"}],
+        )
+    message = str(info.value)
+    assert "closest real lines" in message
+    assert "def resize(self, size):" in message
+
+
+def test_not_found_hint_prefers_the_named_function():
+    with pytest.raises(code_context.EditError) as info:
+        code_context.apply_edits(
+            {"pkg/widget.py": MODULE},
+            [{"path": "pkg/widget.py", "search": "def helper(x, y=2):\n    return 0", "replace": "x"}],
+        )
+    assert "def helper(value):" in str(info.value)

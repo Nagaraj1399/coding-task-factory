@@ -36,7 +36,8 @@ def _progress(message: str) -> None:
 
 
 MAX_FAILURE_CHARS = 4000
-DEFAULT_SOLVER_CONTEXT_CHARS = 16000
+DEFAULT_SOLVER_CONTEXT_CHARS = 20000
+INIT_FILE_MAX_CHARS = 8000
 
 
 def _truncate_failure(output: str, limit: int = MAX_FAILURE_CHARS) -> str:
@@ -65,7 +66,12 @@ def _build_prompt(
 ) -> str:
     modules = _repo_modules(repo_summary)
     if modules:
-        context, touched = code_context.build_context(spec, modules, budget_chars=context_chars)
+        package_dir = getattr(repo_summary, "package_dir", "") or ""
+        init_path = f"{package_dir}/__init__.py" if package_dir else ""
+        always = (init_path,) if init_path and len(modules.get(init_path, "")) <= INIT_FILE_MAX_CHARS else ()
+        context, touched = code_context.build_context(
+            spec, modules, budget_chars=context_chars, always_include=always
+        )
         context_block = context or "(No matching symbols found; inspect the package layout below.)"
         layout = ", ".join(sorted(modules)[:40])
     else:
@@ -102,11 +108,13 @@ def _build_prompt(
     sections += [
         "",
         "Respond with strict JSON only, no prose, in exactly this shape:",
-        '{"edits": [{"path": "src/pkg/module.py", "search": "<exact existing lines>", "replace": "<new lines>"}], '
+        '{"edits": [{"path": "src/pkg/module.py", "search": "<exact existing lines>", "replace": "<new lines>"}, '
+        '{"path": "src/pkg/other.py", "append": "<new top-level code added at the end of the file>"}], '
         '"new_files": {}, "feature_test_code": "<complete pytest file content>"}',
-        "Rules for edits: 'search' must be copied exactly from the code shown (same indentation) and must match "
-        "exactly one place in that file; keep each search short (a few lines) but unique; use several edits for "
-        "several places. Use new_files only for brand-new modules.",
+        "Rules for edits: 'search' must be copied exactly from the code shown above (same indentation) and must "
+        "match exactly one place in that file; keep each search short (a few lines) but unique; use several "
+        "edits for several places. Only use 'search' on code that is shown above. To add a new class or function "
+        "to a file whose code is not shown, use an 'append' edit instead. Use new_files only for brand-new modules.",
     ]
     if touched:
         sections.append(f"Files you are most likely to edit: {', '.join(touched)}")

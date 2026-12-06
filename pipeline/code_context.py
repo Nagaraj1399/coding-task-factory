@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
+import difflib
 import re
 
 DEFAULT_CONTEXT_CHAR_BUDGET = 16000
@@ -143,32 +144,98 @@ def build_context(
     return "\n\n".join(selected), touched
 
 
+def _nearest_lines(text: str, search: str, radius: int = 12, max_chars: int = 1800) -> str:
+    """The real lines around the best match for the first line of a failed search."""
+    lines = text.splitlines()
+    first = next((ln.strip() for ln in search.splitlines() if ln.strip()), "")
+    if not first or not lines:
+        return ""
+    stripped = [ln.strip() for ln in lines]
+    idx = None
+    named = re.search(r"\b(def|class)\s+([A-Za-z_][A-Za-z0-9_]*)", search)
+    if named:
+        prefix = f"{named.group(1)} {named.group(2)}"
+        idx = next((i for i, ln in enumerate(stripped) if ln.startswith(prefix) and ln[len(prefix):len(prefix) + 1] in "(:"), None)
+    if idx is None:
+        best = difflib.get_close_matches(first, stripped, n=1, cutoff=0.5)
+        if not best:
+            return ""
+        idx = stripped.index(best[0])
+    lo, hi = max(0, idx - radius), min(len(lines), idx + radius + 1)
+    snippet = "\n".join(lines[lo:hi])
+    return snippet[:max_chars]
+
+
+def _find_rstripped(current: str, search: str) -> tuple[int, int] | None:
+    """Locate search ignoring trailing whitespace on each line; return (start, end) if unique."""
+    cur_lines = current.splitlines(keepends=True)
+    want = [ln.rstrip() for ln in search.splitlines()]
+    while want and not want[-1]:
+        want.pop()
+    if not want:
+        return None
+    n = len(want)
+    hits = [
+        i for i in range(len(cur_lines) - n + 1)
+        if [ln.rstrip() for ln in cur_lines[i : i + n]] == want
+    ]
+    if len(hits) != 1:
+        return None
+    start = sum(len(ln) for ln in cur_lines[: hits[0]])
+    end = start + sum(len(ln) for ln in cur_lines[hits[0] : hits[0] + n])
+    return start, end
+
+
 def apply_edits(modules: dict[str, str], edits: list[dict], new_files: dict[str, str] | None = None) -> dict[str, str]:
-    """Apply search/replace edits to module texts. Each search must match exactly once."""
+    """Apply edits to module texts.
+
+    Each edit is either {"path", "search", "replace"} (search must match exactly once,
+    trailing whitespace ignored as a fallback) or {"path", "append"} to add code at the
+    end of an existing file.
+    """
     changed: dict[str, str] = {}
     for i, edit in enumerate(edits, start=1):
         path = str(edit.get("path", "")).strip()
-        search = edit.get("search")
-        replace = edit.get("replace")
-        if not path or not isinstance(search, str) or not isinstance(replace, str):
-            raise EditError(f"Edit {i} must have string fields 'path', 'search' and 'replace'.")
+        if not path:
+            raise EditError(f"Edit {i} is missing 'path'.")
         if path not in changed and path not in modules:
             raise EditError(f"Edit {i} targets '{path}', which is not a file in the repository package.")
         current = changed.get(path, modules.get(path, ""))
-        if not search:
-            raise EditError(f"Edit {i} for '{path}' has an empty 'search' string.")
+
+        if isinstance(edit.get("append"), str) and "search" not in edit:
+            addition = edit["append"]
+            changed[path] = current.rstrip("\n") + "\n\n\n" + addition.strip("\n") + "\n"
+            continue
+
+        search = edit.get("search")
+        replace = edit.get("replace")
+        if not isinstance(search, str) or not isinstance(replace, str):
+            raise EditError(f"Edit {i} must have string fields 'path', 'search' and 'replace' (or 'path' and 'append').")
+        if not search.strip():
+            raise EditError(f"Edit {i} for '{path}' has an empty 'search' string; use 'append' to add new code.")
+
         count = current.count(search)
-        if count == 0:
-            raise EditError(
-                f"Edit {i} for '{path}': the 'search' text was not found. Copy it exactly from the code shown, "
-                f"including indentation. Search began with: {search[:120]!r}"
-            )
+        if count == 1:
+            changed[path] = current.replace(search, replace, 1)
+            continue
         if count > 1:
             raise EditError(
                 f"Edit {i} for '{path}': the 'search' text matches {count} places. Include more surrounding lines "
                 "so it matches exactly once."
             )
-        changed[path] = current.replace(search, replace, 1)
+        span = _find_rstripped(current, search)
+        if span is not None:
+            start, end = span
+            tail = "\n" if current[start:end].endswith("\n") and not replace.endswith("\n") else ""
+            changed[path] = current[:start] + replace + tail + current[end:]
+            continue
+        nearby = _nearest_lines(current, search)
+        hint = f"\nThe closest real lines in '{path}' are:\n{nearby}" if nearby else ""
+        raise EditError(
+            f"Edit {i} for '{path}': the 'search' text was not found. Copy it exactly from the code shown, "
+            f"including indentation, or use 'append' to add new top-level code. Search began with: {search[:120]!r}"
+            + hint
+        )
     for path, content in (new_files or {}).items():
         if path in modules:
             raise EditError(f"'{path}' already exists; change it with an edit instead of new_files.")

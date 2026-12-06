@@ -112,3 +112,19 @@ def test_bad_edit_is_fed_back_and_retried(monkeypatch):
     result = reference_solver.generate_reference({"feature_id": "f"}, summary, max_attempts=3)
     assert result.verified is True and result.attempts_used == 2
     assert "could not be applied" in prompts[1] and "not found" in prompts[1]
+
+
+def test_solver_prompt_always_shows_package_init_and_explains_append():
+    modules = {
+        "src/pkg/__init__.py": "from .core import Engine as Engine\n",
+        "src/pkg/core.py": "class Engine:\n    def start(self):\n        pass\n",
+    }
+    summary = SimpleNamespace(modules=modules, package_dir="src/pkg", test_dir="tests")
+    prompt = reference_solver._build_prompt({"feature_id": "f", "requirements": ["Add Engine.stop"]}, summary)
+    assert "from .core import Engine as Engine" in prompt
+    assert '"append"' in prompt
+
+
+def test_feature_ids_are_normalized_to_snake_case():
+    assert task_ideator.normalize_feature_id("core-mutually-exclusive Option Groups!") == "core_mutually_exclusive_option_groups"
+    assert task_ideator.normalize_feature_id("") == "feature"

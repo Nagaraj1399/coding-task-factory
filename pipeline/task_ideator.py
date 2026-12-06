@@ -132,6 +132,12 @@ def _top_level_items(group: str) -> list[str]:
     return items
 
 
+def normalize_feature_id(raw: str) -> str:
+    """Lower snake_case, ASCII only, at most 60 characters (used for folder and test file names)."""
+    slug = re.sub(r"[^a-z0-9]+", "_", raw.lower()).strip("_")
+    return (slug[:60].rstrip("_") or "feature")
+
+
 def compact_ast_overview(lines: list[str], budget_chars: int = IDEATOR_AST_CHAR_BUDGET) -> str:
     """Public classes and functions per module, capped so the prompt stays small."""
     out: list[str] = []
@@ -202,7 +208,11 @@ def propose_task(
         "2. NO bug fixes, crash patches, or regression fixes.\n"
         "3. NO security exploits, vulnerability proofs-of-concept, or auth bypasses.\n"
         "4. NO network calls, HTTP requests, sockets, API keys, or credentials in tests or implementation.\n"
-        "5. The feature MUST NOT already exist in upstream pallets/click.\n\n"
+        "5. The feature MUST NOT already exist in upstream pallets/click.\n"
+        "6. ONE small, self-contained feature (not two combined): implementable in roughly 20-80 lines "
+        "across one or two source files, testable with 3-6 offline pytest tests.\n"
+        "7. feature_id is short snake_case (e.g. path_allowed_extensions); varies_axis is a short "
+        "kebab-case label (2-5 words, e.g. path-extension-validation).\n\n"
         "Propose one distinct feature task as strict JSON with keys: "
         "feature_id, title, context (str), varies_axis, requirements (list[str]), "
         "acceptance_criteria (list[str]), public_api_signatures (list[str]), "
@@ -223,5 +233,6 @@ def propose_task(
         model=model,
     )
     spec = json.loads(raw)
+    spec["feature_id"] = normalize_feature_id(str(spec.get("feature_id", "")) or str(spec.get("title", "feature")))
     validate_task_scope(spec, summary=summary)
     return spec
