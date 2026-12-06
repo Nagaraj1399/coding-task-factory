@@ -108,3 +108,28 @@ def test_not_found_hint_prefers_the_named_function():
             [{"path": "pkg/widget.py", "search": "def helper(x, y=2):\n    return 0", "replace": "x"}],
         )
     assert "def helper(value):" in str(info.value)
+
+
+def test_apply_edits_tolerates_wrong_indentation():
+    modules = {"src/pkg/core.py": "class A:\n    def f(self):\n        x = 1\n        return x\n"}
+    edits = [{"path": "src/pkg/core.py", "search": "x = 1\nreturn x", "replace": "x = 2\nreturn x * 3"}]
+    out = code_context.apply_edits(modules, edits)
+    assert out["src/pkg/core.py"] == "class A:\n    def f(self):\n        x = 2\n        return x * 3\n"
+
+
+def test_apply_edits_indent_tolerance_requires_unique_match():
+    modules = {"src/pkg/core.py": "def f():\n    return 1\n\ndef g():\n    return 1\n"}
+    edits = [{"path": "src/pkg/core.py", "search": "return 1", "replace": "return 2"}]
+    import pytest
+    with pytest.raises(code_context.EditError):
+        code_context.apply_edits(modules, edits)
+
+
+def test_build_context_expands_methods_named_in_failure_output():
+    src = "class Option:\n    def __init__(self):\n        pass\n\n    def to_info_dict(self):\n        info = {'a': 1}\n        return info\n"
+    modules = {"src/pkg/core.py": src}
+    spec = {"title": "Add aliases to Option", "requirements": ["Option accepts aliases"]}
+    without, _ = code_context.build_context(spec, modules)
+    with_failure, _ = code_context.build_context(spec, modules, extra_text="out = obj.to_info_dict()\nAssertionError")
+    assert "info = {'a': 1}" not in without
+    assert "info = {'a': 1}" in with_failure

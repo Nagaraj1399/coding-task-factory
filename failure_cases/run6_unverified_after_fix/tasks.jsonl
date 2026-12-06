@@ -1,0 +1,2 @@
+{"feature_id": "core_mutually_exclusive_option_groups", "varies_axis": "mutually-exclusive-options-enforcement", "verified": false, "status": "UNVERIFIED", "attempts_used": 3, "task_dir": "tasks/core_mutually_exclusive_option_groups", "model": "gemini-3.8-flash"}
+{"feature_id": "parameter_alias_mapping", "varies_axis": "parameter-value-aliasing", "verified": false, "status": "UNVERIFIED", "attempts_used": 3, "task_dir": "tasks/parameter_alias_mapping", "model": "gemini-3.8-flash"}

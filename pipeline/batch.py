@@ -34,6 +34,7 @@ class TaskOutcome:
     verified: bool
     attempts_used: int
     task_dir: str
+    model: str = ""
 
 
 @dataclass
@@ -58,6 +59,7 @@ def load_existing_outcomes(out_dir: str | Path) -> list[TaskOutcome]:
                 verified=bool(rec.get("verified")),
                 attempts_used=int(rec.get("attempts_used", 0)),
                 task_dir=rec.get("task_dir", str(root / rec["feature_id"])),
+                model=rec.get("model", ""),
             )
     if root.is_dir():
         for toml_path in sorted(root.glob("*/task.toml")):
@@ -247,6 +249,7 @@ def run_batch(config: PipelineConfig, seed_axes: list[str] | None = None) -> Bat
                     verified=task_verified,
                     attempts_used=ref_attempt.attempts_used,
                     task_dir=str(task_dir),
+                    model=str(config.model or ""),
                 )
             )
 

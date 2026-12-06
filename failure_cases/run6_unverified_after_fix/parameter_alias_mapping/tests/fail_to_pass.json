@@ -1,0 +1,7 @@
+[
+  "tests.test_feature_parameter_alias_mapping::test_option_alias_resolution_single",
+  "tests.test_feature_parameter_alias_mapping::test_choice_validation_with_aliases",
+  "tests.test_feature_parameter_alias_mapping::test_multiple_and_nargs_alias_resolution",
+  "tests.test_feature_parameter_alias_mapping::test_argument_alias_resolution",
+  "tests.test_feature_parameter_alias_mapping::test_parameter_to_info_dict_aliases"
+]

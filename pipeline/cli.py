@@ -70,6 +70,7 @@ def write_tasks_jsonl(result: BatchResult, out_dir: str) -> Path:
                 "status": "PASS" if t.verified else "UNVERIFIED",
                 "attempts_used": t.attempts_used,
                 "task_dir": t.task_dir,
+                **({"model": t.model} if getattr(t, "model", "") else {}),
             }
         )
         for t in result.tasks

@@ -105,7 +105,8 @@ def _assemble_prompt(
         init_path = f"{package_dir}/__init__.py" if package_dir else ""
         always = (init_path,) if init_path and len(modules.get(init_path, "")) <= INIT_FILE_MAX_CHARS else ()
         context, touched = code_context.build_context(
-            spec, modules, budget_chars=context_chars, always_include=always
+            spec, modules, budget_chars=context_chars, always_include=always,
+            extra_text=previous_failure_output or "",
         )
         context_block = context or "(No matching symbols found; inspect the package layout below.)"
         layout = ", ".join(sorted(modules)[:40])
@@ -130,7 +131,14 @@ def _assemble_prompt(
         "Constraints:",
         "- Implement the feature as a minimal, focused change. Do not reformat or rewrite unrelated code.",
         "- Tests MUST run completely offline with zero network calls and zero external credentials.",
-        "- Do not break any existing regression test in the repository.",
+        "- Do not break any existing regression test in the repository. Existing tests compare some output "
+        "exactly (for example to_info_dict() dictionaries, help text and error messages): leave that output "
+        "unchanged when the new feature is not used, e.g. add a new key to to_info_dict() only when its value "
+        "is set.",
+        "- Every feature test you write must pass with your implementation; check names, messages and exit "
+        "codes against your own code. Give commands explicit names in tests (e.g. @cli.command(\"new-cmd\")) "
+        "instead of relying on names derived from function names, which may drop suffixes such as _cmd.",
+        "- If your code raises an exception class, make sure that name is imported in that module.",
         f"- Write 3 to 6 pytest functions for the feature in a single file that will be saved as "
         f"{test_dir}/test_feature_{feature_id}.py. Import from the package's public API and use "
         "click.testing.CliRunner for command behaviour. Cover the normal case, edge cases and invalid input.",

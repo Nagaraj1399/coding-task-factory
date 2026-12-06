@@ -1,0 +1,76 @@
+{
+  "feature_id": "parameter_alias_mapping",
+  "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+  "feature_test_file": "test_feature_parameter_alias_mapping.py",
+  "graded_tests": 5,
+  "reference_failing_feature_tests": [],
+  "total": 7,
+  "caught": 6,
+  "survived": 1,
+  "score": 0.857,
+  "mutants": [
+    {
+      "id": 1,
+      "file": "src/click/core.py",
+      "operator": "and-to-or",
+      "original": "if self.aliases and isinstance(val, str) and val in self.aliases:",
+      "mutated": "if self.aliases or isinstance(val, str) and val in self.aliases:",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_parameter_alias_mapping.py::test_option_alias_resolution_single"
+    },
+    {
+      "id": 2,
+      "file": "src/click/core.py",
+      "operator": "return-none",
+      "original": "return self.aliases[val]",
+      "mutated": "return None",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_parameter_alias_mapping.py::test_option_alias_resolution_single"
+    },
+    {
+      "id": 3,
+      "file": "src/click/core.py",
+      "operator": "return-none",
+      "original": "return val",
+      "mutated": "return None",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_parameter_alias_mapping.py::test_option_alias_resolution_single"
+    },
+    {
+      "id": 4,
+      "file": "src/click/core.py",
+      "operator": "return-none",
+      "original": "return self.type(_resolve(value), param=self, ctx=ctx)",
+      "mutated": "return None",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_parameter_alias_mapping.py::test_option_alias_resolution_single"
+    },
+    {
+      "id": 7,
+      "file": "src/click/core.py",
+      "operator": "in-to-not-in",
+      "original": "if self.aliases and isinstance(val, str) and val in self.aliases:",
+      "mutated": "if self.aliases and isinstance(val, str) and val not in self.aliases:",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_parameter_alias_mapping.py::test_option_alias_resolution_single"
+    },
+    {
+      "id": 8,
+      "file": "src/click/core.py",
+      "operator": "return-none",
+      "original": "return tuple(self.type(_resolve(x), self, ctx) for x in check_iter(value))",
+      "mutated": "return None",
+      "caught": false,
+      "detail": "all feature tests passed"
+    },
+    {
+      "id": 9,
+      "file": "src/click/core.py",
+      "operator": "return-none",
+      "original": "return tuple(self.type(_resolve(x), self, ctx) for x in value)",
+      "mutated": "return None",
+      "caught": true,
+      "detail": "FAILED tests/test_feature_parameter_alias_mapping.py::test_multiple_and_nargs_alias_resolution"
+    }
+  ]
+}

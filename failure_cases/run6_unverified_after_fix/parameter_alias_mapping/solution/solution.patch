@@ -1,0 +1,54 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..cdc35a0 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -2352,7 +2352,9 @@ class Parameter(ABC):
+         | None = None,
+         deprecated: bool | str = False,
+         help: str | None = None,
++        aliases: dict[str, t.Any] | None = None,
+     ) -> None:
++        self.aliases = aliases
+         self.name, self.opts, self.secondary_opts = self._parse_decls(
+             param_decls or (), expose_value
+         )
+@@ -2438,6 +2440,7 @@ class Parameter(ABC):
+             "default": self._hide_unset(self.default),
+             "envvar": self.envvar,
+             "help": self.help,
++            "aliases": self.aliases,
+         }
+ 
+     def __repr__(self) -> str:
+@@ -2586,15 +2589,20 @@ class Parameter(ABC):
+ 
+         # Define the conversion function based on nargs and type.
+ 
++        def _resolve(val: t.Any) -> t.Any:
++            if self.aliases and isinstance(val, str) and val in self.aliases:
++                return self.aliases[val]
++            return val
++
+         if self.nargs == 1 or self.type.is_composite:
+ 
+             def convert(value: t.Any) -> t.Any:
+-                return self.type(value, param=self, ctx=ctx)
++                return self.type(_resolve(value), param=self, ctx=ctx)
+ 
+         elif self.nargs == -1:
+ 
+             def convert(value: t.Any) -> t.Any:  # tuple[t.Any, ...]
+-                return tuple(self.type(x, self, ctx) for x in check_iter(value))
++                return tuple(self.type(_resolve(x), self, ctx) for x in check_iter(value))
+ 
+         else:  # nargs > 1
+ 
+@@ -2612,7 +2620,7 @@ class Parameter(ABC):
+                         param=self,
+                     )
+ 
+-                return tuple(self.type(x, self, ctx) for x in value)
++                return tuple(self.type(_resolve(x), self, ctx) for x in value)
+ 
+         if self.multiple:
+             return tuple(convert(x) for x in check_iter(value))

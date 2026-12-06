@@ -1,0 +1,15 @@
+{
+  "feature_id": "core_mutually_exclusive_option_groups",
+  "base_commit": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+  "feature_test_file": "test_feature_core_mutually_exclusive_option_groups.py",
+  "graded_tests": 3,
+  "reference_failing_feature_tests": [
+    "tests/test_feature_core_mutually_exclusive_option_groups.py::test_mutually_exclusive_both_supplied_raises_bad_option_usage",
+    "tests/test_feature_core_mutually_exclusive_option_groups.py::test_mutually_exclusive_by_param_name"
+  ],
+  "total": 0,
+  "caught": 0,
+  "survived": 0,
+  "score": null,
+  "mutants": []
+}

@@ -1,2 +1,2 @@
-{"feature_id": "path_allowed_extensions", "varies_axis": "path-extension-validation", "verified": true, "status": "PASS", "attempts_used": 2, "task_dir": "tasks/path_allowed_extensions"}
-{"feature_id": "parameter_value_transformation_decorator", "varies_axis": "parameter-value-transformation", "verified": true, "status": "PASS", "attempts_used": 2, "task_dir": "tasks/parameter_value_transformation_decorator"}
+{"feature_id": "path_allowed_extensions", "varies_axis": "path-extension-validation", "verified": true, "status": "PASS", "attempts_used": 2, "task_dir": "tasks/path_allowed_extensions", "model": "gemini-3.8-flash"}
+{"feature_id": "parameter_value_transformation_decorator", "varies_axis": "parameter-value-transformation", "verified": true, "status": "PASS", "attempts_used": 2, "task_dir": "tasks/parameter_value_transformation_decorator", "model": "gemini-3.8-flash"}

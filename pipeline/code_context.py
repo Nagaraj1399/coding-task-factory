@@ -95,8 +95,13 @@ def build_context(
     modules: dict[str, str],
     budget_chars: int = DEFAULT_CONTEXT_CHAR_BUDGET,
     always_include: tuple[str, ...] = (),
+    extra_text: str = "",
 ) -> tuple[str, list[str]]:
-    """Build a compact code context for the spec. Returns (context_text, touched_paths)."""
+    """Build a compact code context for the spec. Returns (context_text, touched_paths).
+
+    extra_text (e.g. the previous attempt's failure output) adds the functions and methods it
+    defines or calls, so a retry can see the full code it tried, and failed, to edit.
+    """
     spec_text = "\n".join(
         str(v)
         for key in ("title", "context", "requirements", "acceptance_criteria", "public_api_signatures", "feature_test_ideas")
@@ -104,6 +109,9 @@ def build_context(
     )
     names, pairs = mentioned_names(spec_text)
     index = index_symbols(modules)
+    if extra_text:
+        called = set(re.findall(r"\bdef\s+(\w+)", extra_text)) | set(re.findall(r"\.(\w+)\(", extra_text))
+        names |= {n for n in called if n in index or any(n in s.methods for syms in index.values() for s in syms if s.kind == "class")}
 
     wanted_methods: dict[str, set[str]] = {}
     for cls, meth in pairs:
@@ -186,6 +194,44 @@ def _find_rstripped(current: str, search: str) -> tuple[int, int] | None:
     return start, end
 
 
+def _find_indent_tolerant(current: str, search: str) -> tuple[int, int, str, str] | None:
+    """Locate search ignoring leading whitespace on each line.
+
+    Models often copy the right lines with the wrong indentation. Returns
+    (start, end, real_indent, search_indent) when exactly one place matches.
+    """
+    cur_lines = current.splitlines(keepends=True)
+    search_lines = search.splitlines()
+    while search_lines and not search_lines[-1].strip():
+        search_lines.pop()
+    while search_lines and not search_lines[0].strip():
+        search_lines.pop(0)
+    if not search_lines:
+        return None
+    want = [ln.strip() for ln in search_lines]
+    n = len(want)
+    hits = [i for i in range(len(cur_lines) - n + 1) if [ln.strip() for ln in cur_lines[i : i + n]] == want]
+    if len(hits) != 1:
+        return None
+    first_real = cur_lines[hits[0]]
+    real_indent = first_real[: len(first_real) - len(first_real.lstrip())]
+    search_indent = search_lines[0][: len(search_lines[0]) - len(search_lines[0].lstrip())]
+    start = sum(len(ln) for ln in cur_lines[: hits[0]])
+    end = start + sum(len(ln) for ln in cur_lines[hits[0] : hits[0] + n])
+    return start, end, real_indent, search_indent
+
+
+def _reindent(text: str, old_indent: str, new_indent: str) -> str:
+    """Shift every line that starts with old_indent so it starts with new_indent instead."""
+    out = []
+    for line in text.splitlines(keepends=True):
+        if line.strip() and line.startswith(old_indent):
+            out.append(new_indent + line[len(old_indent):])
+        else:
+            out.append(line)
+    return "".join(out)
+
+
 def apply_edits(modules: dict[str, str], edits: list[dict], new_files: dict[str, str] | None = None) -> dict[str, str]:
     """Apply edits to module texts.
 
@@ -228,6 +274,13 @@ def apply_edits(modules: dict[str, str], edits: list[dict], new_files: dict[str,
             start, end = span
             tail = "\n" if current[start:end].endswith("\n") and not replace.endswith("\n") else ""
             changed[path] = current[:start] + replace + tail + current[end:]
+            continue
+        loose = _find_indent_tolerant(current, search)
+        if loose is not None:
+            start, end, real_indent, search_indent = loose
+            fixed = _reindent(replace, search_indent, real_indent) if real_indent != search_indent else replace
+            tail = "\n" if current[start:end].endswith("\n") and not fixed.endswith("\n") else ""
+            changed[path] = current[:start] + fixed + tail + current[end:]
             continue
         nearby = _nearest_lines(current, search)
         hint = f"\nThe closest real lines in '{path}' are:\n{nearby}" if nearby else ""

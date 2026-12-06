@@ -1,0 +1,5 @@
+[
+  "tests.test_feature_core_mutually_exclusive_option_groups::test_mutually_exclusive_single_option_succeeds",
+  "tests.test_feature_core_mutually_exclusive_option_groups::test_mutually_exclusive_defaults_do_not_conflict",
+  "tests.test_feature_core_mutually_exclusive_option_groups::test_mutually_exclusive_to_info_dict"
+]
