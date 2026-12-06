@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 440" width="1160" height="440" role="img" aria-labelledby="flow-title flow-desc">
+  <title id="flow-title">Coding Task Factory — 8-Stage Pipeline Flow</title>
+  <desc id="flow-desc">End-to-end 8-stage pipeline from pallets/click checkout through Ideator, Novelty Check, Variation Guard, Self-Healing Reference Solver, Harbor 0.25 Package Writer, Docker Validation, Harbor nop/oracle and Lint Gate, and Mutation Testing.</desc>
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#556070" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#9A6A00" />
+    </marker>
+    <pattern id="hazard" width="16" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="8" height="6" fill="#F4C21B" />
+      <rect x="8" width="8" height="6" fill="#2E3D57" />
+    </pattern>
+  </defs>
+
+  <!-- Crisp white card frame for GitHub light & dark modes -->
+  <rect x="0.5" y="0.5" width="1159" height="439" rx="10" fill="#FFFFFF" stroke="#D3D6D1" stroke-width="1" />
+
+  <!-- Top Factory Header Band (Ink #16233A) -->
+  <path d="M 10 1 H 1150 A 9 9 0 0 1 1159 10 V 58 H 1 V 10 A 9 9 0 0 1 10 1 Z" fill="#16233A" />
+  <rect x="24" y="18" width="10" height="22" rx="1.5" fill="#F4C21B" />
+  <text x="44" y="27" fill="#FFFFFF" font-family="Archivo, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="700" letter-spacing="0.02em">
+    CODING TASK FACTORY — 8-STAGE DETERMINISTIC PIPELINE FLOW
+  </text>
+  <text x="44" y="45" fill="#A9B4C4" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">
+    Target: pallets/click @ cf19179e8e2fd54c601378cec9e0d21bb12b6fb1 · Contract: Harbor 0.25 (schema_version = "1.4")
+  </text>
+  <rect x="978" y="17" width="158" height="24" rx="12" fill="#2C4A7A" />
+  <text x="1057" y="33" text-anchor="middle" fill="#FFFFFF" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" font-weight="600">
+    Python 3.11+ Stdlib
+  </text>
+  <!-- Signature hazard accent strip -->
+  <rect x="1" y="58" width="1158" height="5" fill="url(#hazard)" />
+
+  <!-- ROW 1: IDEATION & SYNTHESIS (Stages 01 -> 04) -->
+  <text x="24" y="88" fill="#556070" font-family="Archivo, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">
+    PHASE A · ANALYSIS, IDEATION &amp; SELF-HEALING SYNTHESIS
+  </text>
+
+  <!-- Stage 01: Ideator -->
+  <g transform="translate(24, 118)">
+    <rect width="244" height="92" rx="8" fill="#F7F7F5" stroke="#D3D6D1" stroke-width="1.25" />
+    <rect x="0" y="0" width="244" height="4" rx="2" fill="#2C4A7A" />
+    <text x="14" y="24" fill="#2C4A7A" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" font-weight="700">01  IDEATOR</text>
+    <text x="14" y="45" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="13.5" font-weight="700">Task Spec Proposal</text>
+    <text x="14" y="63" fill="#556070" font-family="Archivo, -apple-system, sans-serif" font-size="11.5">ClickAdapter AST + compact prompt</text>
+    <text x="14" y="80" fill="#556070" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10">~1.5k tok · gemini-3.8-flash / groq</text>
+  </g>
+
+  <!-- Arrow 01 -> 02 -->
+  <line x1="268" y1="164" x2="306" y2="164" stroke="#556070" stroke-width="1.6" marker-end="url(#arrow-slate)" />
+
+  <!-- Stage 02: Novelty Check -->
+  <g transform="translate(312, 118)">
+    <rect width="244" height="92" rx="8" fill="#F7F7F5" stroke="#D3D6D1" stroke-width="1.25" />
+    <rect x="0" y="0" width="244" height="4" rx="2" fill="#2C4A7A" />
+    <text x="14" y="24" fill="#2C4A7A" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" font-weight="700">02  NOVELTY CHECK</text>
+    <text x="14" y="45" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="13.5" font-weight="700">Scope &amp; Upstream Filter</text>
+    <text x="14" y="63" fill="#556070" font-family="Archivo, -apple-system, sans-serif" font-size="11.5">Excludes 16 existing Click areas,</text>
+    <text x="14" y="80" fill="#556070" font-family="Archivo, -apple-system, sans-serif" font-size="11.5">bug fixes, exploits &amp; network deps</text>
+  </g>
+
+  <!-- Arrow 02 -> 03 -->
+  <line x1="556" y1="164" x2="594" y2="164" stroke="#556070" stroke-width="1.6" marker-end="url(#arrow-slate)" />
+
+  <!-- Stage 03: Variation Guard -->
+  <g transform="translate(600, 118)">
+    <rect width="244" height="92" rx="8" fill="#F7F7F5" stroke="#D3D6D1" stroke-width="1.25" />
+    <rect x="0" y="0" width="244" height="4" rx="2" fill="#2C4A7A" />
+    <text x="14" y="24" fill="#2C4A7A" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" font-weight="700">03  VARIATION GUARD</text>
+    <text x="14" y="45" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="13.5" font-weight="700">Axis Deduplication</text>
+    <text x="14" y="63" fill="#556070" font-family="Archivo, -apple-system, sans-serif" font-size="11.5">Case &amp; whitespace canonical check</text>
+    <text x="14" y="80" fill="#556070" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10">batch.py · orthogonal subsystems</text>
+  </g>
+
+  <!-- Retry Loop: Stage 03 -> Stage 01 -->
+  <path d="M 722 118 L 722 99 L 146 99 L 146 113" fill="none" stroke="#9A6A00" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-amber)" />
+  <rect x="334" y="90" width="212" height="18" rx="3" fill="#FFF1BF" stroke="#D3D6D1" stroke-width="0.75" />
+  <text x="440" y="102.5" text-anchor="middle" fill="#4A3A00" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10" font-weight="600">
+    retry on duplicate / covered axis
+  </text>
+
+  <!-- Arrow 03 -> 04 -->
+  <line x1="844" y1="164" x2="882" y2="164" stroke="#556070" stroke-width="1.6" marker-end="url(#arrow-slate)" />
+
+  <!-- Stage 04: Reference Solver -->
+  <g transform="translate(888, 118)">
+    <rect width="248" height="92" rx="8" fill="#DCE1EA" stroke="#8A93A0" stroke-width="1.5" />
+    <rect x="0" y="0" width="248" height="4" rx="2" fill="#16233A" />
+    <text x="14" y="24" fill="#2C4A7A" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" font-weight="700">04  REFERENCE SOLVER</text>
+    <text x="14" y="45" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="13.5" font-weight="700">Self-Healing Patch Loop</text>
+    <text x="14" y="63" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="11.5">Targeted AST context + safe edits</text>
+    <text x="14" y="80" fill="#2C4A7A" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10">code_context.py · git diff patch</text>
+  </g>
+
+  <!-- Connector Row 1 (04) -> Row 2 (05) -->
+  <path d="M 1012 210 L 1012 238 L 146 238 L 146 265" fill="none" stroke="#556070" stroke-width="1.6" marker-end="url(#arrow-slate)" />
+
+  <!-- ROW 2: PACKAGING, DOCKER VERIFICATION & MUTATION AUDIT (Stages 05 -> 08) -->
+  <text x="24" y="258" fill="#556070" font-family="Archivo, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">
+    PHASE B · HARBOR PACKAGING, CONTAINER VERIFICATION &amp; MUTATION AUDIT
+  </text>
+
+  <!-- Stage 05: Package Writer -->
+  <g transform="translate(24, 270)">
+    <rect width="244" height="96" rx="8" fill="#F7F7F5" stroke="#D3D6D1" stroke-width="1.25" />
+    <rect x="0" y="0" width="244" height="4" rx="2" fill="#16233A" />
+    <text x="14" y="24" fill="#16233A" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" font-weight="700">05  PACKAGE WRITER</text>
+    <text x="14" y="45" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="13.5" font-weight="700">Harbor 0.25 Scaffolder</text>
+    <text x="14" y="63" fill="#556070" font-family="Archivo, -apple-system, sans-serif" font-size="11.5">10-file bundle · clean instruction.md</text>
+    <text x="14" y="81" fill="#556070" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10">Dockerfile + pytest==9.2.0</text>
+  </g>
+
+  <!-- Arrow 05 -> 06 -->
+  <line x1="268" y1="318" x2="306" y2="318" stroke="#556070" stroke-width="1.6" marker-end="url(#arrow-slate)" />
+
+  <!-- Stage 06: Docker Validation -->
+  <g transform="translate(312, 270)">
+    <rect width="244" height="96" rx="8" fill="#F7F7F5" stroke="#D3D6D1" stroke-width="1.25" />
+    <rect x="0" y="0" width="244" height="4" rx="2" fill="#16233A" />
+    <text x="14" y="24" fill="#16233A" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" font-weight="700">06  DOCKER VALIDATION</text>
+    <text x="14" y="45" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="13.5" font-weight="700">Real P2P / F2P Discovery</text>
+    <text x="14" y="63" fill="#556070" font-family="Archivo, -apple-system, sans-serif" font-size="11.5">JUnit XML runs on pinned commit</text>
+    <text x="14" y="81" fill="#556070" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10">checks reference_failing_tests == 0</text>
+  </g>
+
+  <!-- Self-Heal Feedback Loop: Stage 06 -> Stage 04 -->
+  <path d="M 434 270 L 434 250 L 1054 250 L 1054 215" fill="none" stroke="#9A6A00" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-amber)" />
+  <rect x="614" y="241" width="268" height="18" rx="3" fill="#FFF1BF" stroke="#D3D6D1" stroke-width="0.75" />
+  <text x="748" y="253.5" text-anchor="middle" fill="#4A3A00" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10" font-weight="600">
+    self-heal retry with pytest traceback (&lt;=3x)
+  </text>
+
+  <!-- Arrow 06 -> 07 -->
+  <line x1="556" y1="318" x2="594" y2="318" stroke="#556070" stroke-width="1.6" marker-end="url(#arrow-slate)" />
+
+  <!-- Stage 07: Harbor nop / oracle & Lint Gate -->
+  <g transform="translate(600, 270)">
+    <rect width="244" height="96" rx="8" fill="#DDF0E5" stroke="#8CC4A5" stroke-width="1.5" />
+    <rect x="0" y="0" width="244" height="4" rx="2" fill="#1E7F4F" />
+    <text x="14" y="24" fill="#0F4A2D" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" font-weight="700">07  HARBOR VERIFY &amp; LINT</text>
+    <text x="14" y="45" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="13.5" font-weight="700">Dual-Trial Verdict Gate</text>
+    <text x="14" y="63" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="11.5">nop == 0.0 · oracle == 1.0 · P2P intact</text>
+    <text x="14" y="81" fill="#0F4A2D" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10">harbor lint -&gt; evidence/&lt;id&gt;/lint.txt</text>
+  </g>
+
+  <!-- Arrow 07 -> 08 -->
+  <line x1="844" y1="318" x2="882" y2="318" stroke="#556070" stroke-width="1.6" marker-end="url(#arrow-slate)" />
+
+  <!-- Stage 08: Mutation Testing -->
+  <g transform="translate(888, 270)">
+    <rect width="248" height="96" rx="8" fill="#DDF0E5" stroke="#8CC4A5" stroke-width="1.5" />
+    <rect x="0" y="0" width="248" height="4" rx="2" fill="#1E7F4F" />
+    <text x="14" y="24" fill="#0F4A2D" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" font-weight="700">08  MUTATION TESTING</text>
+    <text x="14" y="45" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="13.5" font-weight="700">Test Discrimination Audit</text>
+    <text x="14" y="63" fill="#16233A" font-family="Archivo, -apple-system, sans-serif" font-size="11.5">Injects faults into solution.patch</text>
+    <text x="14" y="81" fill="#0F4A2D" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10">scripts/mutation_test.py -&gt; evidence/</text>
+  </g>
+
+  <!-- Bottom Output & Invariants Footer -->
+  <line x1="24" y1="386" x2="1136" y2="386" stroke="#D3D6D1" stroke-width="1" />
+  <text x="24" y="406" fill="#16233A" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5" font-weight="600">
+    Artifacts: tasks/&lt;feature_id&gt;/ (10 files)  ·  tasks/tasks.jsonl  ·  evidence/&lt;feature_id&gt;/{lint.txt, harbor_*.log, mutation_report.json}
+  </text>
+  <text x="24" y="424" fill="#556070" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="10.5">
+    Reward rule: 0.0 if any pass_to_pass fails, else F2P_passed / F2P_total (skips/xfails neutral) · Rejected tasks archived in failure_cases/
+  </text>
+</svg>

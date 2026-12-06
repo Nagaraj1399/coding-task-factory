@@ -1,21 +1,80 @@
 # Coding Task Factory — Technical Architecture & Design Decisions
 
-This document describes the engineering architecture, design trade-offs, model choices, variation strategy, and repository-adapter extensibility of **Coding Task Factory** for the **Innodata AI Hackathon Track 1**.
+This document describes the system architecture, 8-stage pipeline flow, dual-trial container verification sequence, design trade-offs, model choices, variation strategy, and repository-adapter extensibility of **Coding Task Factory** for the **Innodata AI Hackathon 2026 (Track 1)**.
 
 ---
 
-## 1. Pipeline Architecture
+## 1. System Architecture
 
-The factory executes an 8-stage deterministic-gated pipeline (matching the exportable SVG diagram in the dashboard):
+Coding Task Factory is organized into four decoupled layers so that repository specifics, LLM synthesis, isolated container verification, and human/judge inspection can evolve independently without weakening benchmark guarantees:
 
-```text
-[1. Ideator] ──► [2. Novelty Check] ──► [3. Variation Guard] ──► [4. Reference Solver]
-      ▲                                          │                   (self-healing ≤3x)
-      └──────── retry on duplicate / covered ────┘                           │
-                                                                             ▼
-[8. Mutation Testing] ◄── [7. Harbor nop / oracle] ◄── [6. Docker Validation] ◄── [5. Package Writer]
-                                                               │
-                                                               └── self-heal traceback ──► [4]
+<p align="center">
+  <img src="diagrams/system-architecture.svg" alt="Coding Task Factory 4-layer system architecture" width="100%" />
+</p>
+
+```mermaid
+flowchart TB
+    subgraph L1["1. Operator, Scripts & CI Layer"]
+        CLI["pipeline/cli.py<br/>generate · --append"]
+        SCR["scripts/<br/>validate_with_harbor.sh · mutation_test.py"]
+        CI["GitHub Actions<br/>pytest · ruff · tsc · build"]
+    end
+
+    subgraph L2["2. Core Factory Engine — pipeline/ (Python 3.11+ Stdlib)"]
+        BATCH["batch.py<br/>Orchestrator & Variation Guard"]
+        IDEATE["task_ideator.py<br/>Novelty & Scope Filter"]
+        SOLVER["reference_solver.py + code_context.py<br/>Targeted AST & Safe Edits"]
+        SCAF["scaffolder.py<br/>Harbor 0.25 10-File Writer"]
+        VAL["validator.py<br/>JUnit P2P/F2P & Verdict Gate"]
+        LLM["groq_client.py<br/>HTTPS-Only Gemini / Groq Client"]
+        ADAPTER["adapters/ RepoAdapter Seam<br/>ClickAdapter (Active) · Zod · JsonCpp"]
+    end
+
+    subgraph L3["3. Isolated Execution & On-Disk Source of Truth"]
+        DOCKER["Docker Engine + Harbor 0.25<br/>python:3.12-slim · pytest==9.2.0"]
+        DISK[("On-Disk Artifacts<br/>tasks/ · evidence/ · failure_cases/")]
+    end
+
+    subgraph L4["4. Factory Floor Inspection Workbench"]
+        API["server.ts (Express)<br/>Read-only Disk API + Security Headers"]
+        UI["React 19 + Vite + Tailwind v4<br/>6 Factory Floor Views"]
+    end
+
+    CLI --> BATCH
+    SCR --> DOCKER
+    BATCH --> ADAPTER
+    BATCH --> IDEATE --> SOLVER --> SCAF --> VAL
+    IDEATE <--> LLM
+    SOLVER <--> LLM
+    VAL --> DOCKER --> DISK
+    DISK --> API --> UI
+```
+
+---
+
+## 2. 8-Stage Pipeline Flow
+
+The factory executes an 8-stage deterministic-gated pipeline (matching both the standalone diagram below and the exportable SVG in the **Repository** workbench view):
+
+<p align="center">
+  <img src="diagrams/pipeline-flow.svg" alt="Coding Task Factory 8-stage pipeline flow" width="100%" />
+</p>
+
+```mermaid
+flowchart LR
+    A["01. Ideator<br/>ClickAdapter AST + LLM"] --> B["02. Novelty Check<br/>16 covered areas + scope"]
+    B --> C["03. Variation Guard<br/>Canonical axis dedup"]
+    C -. "duplicate / covered<br/>retry" .-> A
+    C --> D["04. Reference Solver<br/>code_context.py + safe edits"]
+    D --> E["05. Package Writer<br/>10-file Harbor 0.25 bundle"]
+    E --> F["06. Docker Validation<br/>Real P2P/F2P JUnit discovery"]
+    F -. "oracle / feature test fail<br/>traceback retry (<=3x)" .-> D
+    F --> G["07. Harbor Gate & Lint<br/>nop=0.0 · oracle=1.0 · lint"]
+    G --> H["08. Mutation Testing<br/>Fault injection audit"]
+
+    style D fill:#DCE1EA,stroke:#16233A,color:#16233A
+    style G fill:#DDF0E5,stroke:#1E7F4F,color:#0F4A2D
+    style H fill:#DDF0E5,stroke:#1E7F4F,color:#0F4A2D
 ```
 
 ### Stage-by-Stage Responsibilities
@@ -50,7 +109,38 @@ The factory executes an 8-stage deterministic-gated pipeline (matching the expor
 
 ---
 
-## 2. Key Design Decisions
+## 3. Dual-Trial Verification & Reward Scoring Sequence
+
+Inside the shared-verifier container, `validator.py` and Harbor execute two isolated trials against the exact pinned commit to prove both **discriminability** (`nop == 0.0`) and **solvability without regressions** (`oracle == 1.0`):
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Val as validator.py / Harbor
+    participant Ctr as Docker Container (/app @ base_commit)
+    participant Pytest as pytest --junitxml
+    participant Reward as tests/compute_reward.py
+
+    Note over Val,Ctr: Pass 1 — Baseline (nop) Trial (untouched /app)
+    Val->>Ctr: Copy /tests/test_feature_<id>.py into /app/tests/
+    Ctr->>Pytest: Run full Click + feature test suite (offline)
+    Pytest-->>Reward: /tmp/pytest-results.xml (skips & xfails neutral)
+    Reward-->>Val: /logs/verifier/reward.txt = 0.0 (all P2P pass, 0 F2P pass)
+
+    Note over Val,Ctr: Pass 2 — Oracle Trial (reference solution applied)
+    Val->>Ctr: Run /solution/solve.sh (git apply /solution/solution.patch)
+    Val->>Ctr: Copy /tests/test_feature_<id>.py into /app/tests/
+    Ctr->>Pytest: Run full Click + feature test suite (offline)
+    Pytest-->>Reward: /tmp/pytest-results.xml
+    Reward-->>Val: /logs/verifier/reward.txt = 1.0 (all P2P + all F2P pass)
+
+    Note over Val: compute_verdict() Gate
+    Val->>Val: Assert nop == 0.0, oracle == 1.0,<br/>P2P intact & reference_failing_feature_tests == 0
+```
+
+---
+
+## 4. Key Design Decisions
 
 ### A. Why `[verifier] environment_mode = "shared"`
 
@@ -89,7 +179,7 @@ Earlier prototypes used AST parsing to list test functions, which misses paramet
 
 ---
 
-## 3. Assumptions
+## 5. Assumptions
 
 - **Container Runtime**: Docker Engine / Desktop is running locally with Linux container support (`python:3.12-slim`).
 - **Offline Verification**: All generated tasks and tests execute strictly offline inside the built container; network access is used only during `docker build` (`git clone` and `pip install`).
@@ -98,7 +188,7 @@ Earlier prototypes used AST parsing to list test functions, which misses paramet
 
 ---
 
-## 4. Reused Components
+## 6. Reused Components
 
 - **Python 3.11+ Standard Library**: `urllib.request`, `ast`, `tomllib`, `difflib`, `xml.etree.ElementTree`, `subprocess`, `dataclasses` — zero third-party Python package dependencies in `pipeline/`.
 - **Harbor `0.25.*`**: Task package specification (`schema_version = "1.4"`), `harbor lint`, and `harbor run` (`nop` / `oracle` agents).
@@ -107,7 +197,7 @@ Earlier prototypes used AST parsing to list test functions, which misses paramet
 
 ---
 
-## 5. Model Choices
+## 7. Model Choices
 
 ### Runtime Pipeline LLM (Task Ideation & Reference Generation)
 - **Default model**: `gemini-3.8-flash` through Gemini's OpenAI-compatible endpoint (`GEMINI_API_KEY`).
@@ -119,17 +209,17 @@ Earlier prototypes used AST parsing to list test functions, which misses paramet
 
 ---
 
-## 6. Variation Strategy
+## 8. Variation Strategy
 
 Generating 5 benchmark tasks against a single library (`pallets/click`) risks producing minor variations of the same option flag. The factory enforces structural diversity through three layered mechanisms:
 
 1. **Upstream Exclusion (`CLICK_COVERED_FEATURE_AREAS`)**: 16 already-implemented Click capabilities (basic decorators, envvars, prompts, ANSI styling, progress bars, shell completion, chaining, `CliRunner`, deprecated flags, `ParameterSource`, etc.) are explicitly injected into the ideator prompt and checked programmatically so tasks do not reinvent existing Click features.
 2. **Canonical Axis Guard (`batch.py`)**: Every accepted task claims a normalized `variation_axis` (e.g., `option-exclusivity-constraints`, `group-subcommand-aliasing`, `error-ux-fuzzy-suggestions`, `custom-structured-param-type`, `help-formatter-option-panels`). Case/whitespace collisions are rejected automatically and retried.
-3. **Multi-Subsystem Click Coverage (Variation Map)**: Tasks target orthogonal Click subsystems across `src/click/core.py` (Option parsing constraints, Group subcommand dispatch, Group error/fuzzy resolution), `src/click/types.py` + `src/click/__init__.py` (structured `ParamType` conversion), and `src/click/formatting.py` (help panel sectioning), visualized directly in the dashboard's **Variation Map** view.
+3. **Multi-Subsystem Click Coverage (Variation Map)**: Tasks target orthogonal Click subsystems across `src/click/core.py` (Option parsing constraints, Group subcommand dispatch, Group error/fuzzy resolution), `src/click/types.py` + `src/click/__init__.py` (structured `ParamType` conversion), and `src/click/formatting.py` (help panel sectioning), visualized directly in the dashboard's **Variation map** view.
 
 ---
 
-## 7. Multi-Repository Extensibility (`RepoAdapter` Seam)
+## 9. Multi-Repository Extensibility (`RepoAdapter` Seam)
 
 Core pipeline modules (`task_ideator.py`, `reference_solver.py`, `batch.py`, `scaffolder.py`, `validator.py`, `cli.py`) never hardcode `pallets/click` internals. All repository-specific discovery lives behind the single-method `RepoAdapter` protocol (`pipeline/adapters/base.py`) and registry (`pipeline/adapters/__init__.py`):
 
@@ -137,6 +227,18 @@ Core pipeline modules (`task_ideator.py`, `reference_solver.py`, `batch.py`, `sc
 class RepoAdapter(Protocol):
     name: str
     def summarize(self, repo_root: str) -> RepoSummary: ...
+```
+
+```mermaid
+flowchart LR
+    Core["Core Factory Pipeline<br/>batch · ideator · solver · scaffolder · validator"] --> Proto{{"RepoAdapter Protocol<br/>summarize(repo_root) -> RepoSummary"}}
+    Proto --> Click["ClickAdapter (Active)<br/>pallets/click · Python AST + pytest"]
+    Proto -.-> Zod["ZodAdapter (Planned)<br/>colinhacks/zod · TS AST + Vitest JUnit"]
+    Proto -.-> JsonCpp["JsonCppAdapter (Planned)<br/>jsoncpp · C++ headers + CTest JUnit"]
+    Proto --> Demo["ShelfKeeperAdapter (Test Fixture)<br/>sample_repo/ · offline unit tests only"]
+
+    style Click fill:#DDF0E5,stroke:#1E7F4F,color:#0F4A2D
+    style Proto fill:#DCE1EA,stroke:#2C4A7A,color:#16233A
 ```
 
 ### Switching to Other Track 1 Permitted Repositories
@@ -152,4 +254,4 @@ Because `PipelineConfig` already parameterizes `repo_url`, `base_commit`, `licen
 In all three cases:
 - `tests/compute_reward.py` works unchanged because pytest, Vitest, and CTest all emit standard JUnit XML `<testcase classname="..." name="...">` reports.
 - `solution/solve.sh` works unchanged (`cd /app && git apply /solution/solution.patch`).
-- `task_ideator.py`, `batch.py`, `variation_guard`, and the dashboard's Harbor Inspector / Variation Map operate transparently over the same `RepoSummary` and `tasks.jsonl` contracts.
+- `task_ideator.py`, `batch.py`, `variation_guard`, and the dashboard's **Task packages** / **Variation map** views operate transparently over the same `RepoSummary` and `tasks.jsonl` contracts.
