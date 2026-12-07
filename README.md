@@ -6,12 +6,17 @@
 
 *Innodata AI Hackathon 2026 — Track 1 · Team **The Ground Truth** (Lead: Nagarajan R)*
 
+[![Live App](https://img.shields.io/badge/Live%20App-coding--task--factory.ai.studio-F4C21B?style=for-the-badge&labelColor=16233A)](https://coding-task-factory.ai.studio)
+
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B%20stdlib-16233A?logo=python&logoColor=F4C21B)](https://www.python.org/)
 [![Harbor 0.25](https://img.shields.io/badge/Harbor-0.25%20(schema%201.4)-1E7F4F)](#harbor-025-task-contract)
 [![Target Repo](https://img.shields.io/badge/Target-pallets%2Fclick%20%40%20cf19179e-2C4A7A?logo=github)](https://github.com/pallets/click/commit/cf19179e8e2fd54c601378cec9e0d21bb12b6fb1)
 [![Offline Tests](https://img.shields.io/badge/Offline%20Tests-100%20passing-1E7F4F)](#offline-test-suite--ci)
-[![Dashboard](https://img.shields.io/badge/Workbench-React%2019%20%2B%20Express-2C4A7A)](https://coding-task-factory.ai.studio)
 [![License: MIT](https://img.shields.io/badge/License-MIT-556070)](LICENSE)
+
+<p>
+  <strong>Live Workbench:</strong> <a href="https://coding-task-factory.ai.studio">https://coding-task-factory.ai.studio</a>
+</p>
 
 <p>
   <a href="#system-architecture">Architecture</a> ·
@@ -216,7 +221,11 @@ harbor run --path tasks --agent oracle               # verify entire batch direc
 
 ## Inspection Workbench
 
+**Live Demo:** [https://coding-task-factory.ai.studio](https://coding-task-factory.ai.studio)
+
 The **Factory Floor** dashboard is a disk-first inspection workbench (`server.ts` + React 19 + Vite + Tailwind CSS v4) that reads real artifacts directly from `tasks/` and `evidence/` and never fabricates evidence. Sample simulation runs are explicitly stamped as sample data.
+
+Run locally:
 
 ```bash
 npm install
